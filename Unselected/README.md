@@ -45,7 +45,7 @@ cd backend
 ```
 
 The tests cover the router (duplicate suppression, failure isolation, replay after restart), the full
-review → catalog / profile / feed event flow, profile pictures, admin-only access to the monitor, and the catalog preload and Home shelves (works offline, trending and genre charts,
+review → catalog / profile / feed event flow, profile pictures, admin-only access to the monitor, album tracklists with previews, and the catalog preload and Home shelves (works offline, trending and genre charts,
 top rated). They don't need network access.
 
 ### Configuration
@@ -83,6 +83,23 @@ Replayd, one shelf per genre (each with "Show all"), and the classics. Search, b
 shows colorful "Browse all" genre tiles (`GET /api/catalog/genres`), and each genre has its own page
 (`/genre/<slug>`) with its top albums and songs.
 
+### Listening to music
+
+- **Album pages list every song.** Clicking an album shows its tracklist right under the header, with
+  track numbers and lengths. Each song has a 30-second preview: click a row to play from that song, or
+  press **Play Preview** to play the album from the start. Song titles open the song's own page.
+- **Play buttons elsewhere.** Cards on Home and genre pages, and genre song lists, have play buttons too.
+- **Player bar.** It keeps playing while you move between pages and has play/pause, skip, and seek.
+- **Full songs.** **Open in Spotify** (Spotify's search for the song or album) and **Apple Music** links
+  open the full music in those apps. Nobody needs an account with either for Replayd to work.
+
+The previews stream straight from Apple to the browser. The Music Catalog only stores the preview links
+(`GET /api/catalog/items/<id>/tracks`, cached for a week), and songs on a tracklist become catalog items
+so they can be opened and reviewed.
+
+In-app full-song playback through Spotify was tried and left out. Spotify only lets development apps
+play full songs for up to 5 allowlisted Premium accounts, which doesn't work for a public app.
+
 ### Admin accounts and the Events monitor
 
 The **Events** page is a developer view of the Event Router, so only admins can open it. Event payloads
@@ -118,7 +135,7 @@ In production you would not ship a default password. The first admin would be cr
 | Authentication        | `users`                                                  | `UserRegistered`                | —                                               |
 | User Profile          | `profiles`, `follows`, `profile_avatars`                 | `UserFollowed`, `UserUnfollowed`, `ProfileUpdated` | `UserRegistered`, `ReviewSubmitted`, `ActivityCreated` |
 | Rating & Review       | `reviews`, `review_authors`                              | `ReviewSubmitted`               | `ProfileUpdated`                                |
-| Music Catalog         | `catalog_items`, `catalog_featured`                      | —                               | `ReviewSubmitted`                               |
+| Music Catalog         | `catalog_items`, `catalog_featured`, `catalog_tracks`    | —                               | `ReviewSubmitted`                               |
 | Social Feed           | `feed_follow_graph`, `feed_author_activity`, `feed_items`, `feed_authors` | `ActivityCreated` | `ReviewSubmitted`, `UserFollowed`, `UserUnfollowed`, `ProfileUpdated` |
 | Event Router          | `event_log`, `event_deliveries`                          | —                               | —                                               |
 
@@ -127,6 +144,7 @@ Connectors:
 - **Event Router (async pub/sub)**: service → service. The only path between services.
 - **SQL**: each service → its own tables. No service reads another service's tables.
 - **HTTP**: Music Catalog → iTunes Search API and Apple Music top-charts feed.
+- **Audio streams**: the browser plays previews directly from Apple. Audio never passes through Replayd.
 
 ### Event flow: submitting a review
 

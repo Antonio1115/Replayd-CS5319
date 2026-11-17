@@ -8,6 +8,7 @@ iTunes catalog, follow other listeners, and browse their reviews in a home feed.
 - Account sign-up and login
 - Search for songs and albums (iTunes Search API)
 - Spotify-style Home with trending, genre, and classics shelves, plus genre pages to browse
+- Album tracklists with 30-second previews, plus Open in Spotify / Apple Music links for full songs
 - 1–5 star ratings with written reviews
 - Home page with recent reviews and a feed from people you follow
 - Profiles with a profile picture, review history, a Top 4 albums display, and follower/following counts

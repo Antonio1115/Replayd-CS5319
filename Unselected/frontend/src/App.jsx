@@ -2,6 +2,8 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { RequireAdmin, RequireAuth, useAuth } from "@/auth.jsx";
 import TopBar from "@/components/TopBar.jsx";
 import BottomNav from "@/components/BottomNav.jsx";
+import PlayerBar from "@/components/PlayerBar.jsx";
+import { usePlayer } from "@/player.jsx";
 import LoginPage from "@/pages/LoginPage.jsx";
 import HomePage from "@/pages/HomePage.jsx";
 import SearchPage from "@/pages/SearchPage.jsx";
@@ -20,13 +22,16 @@ function MyProfile() {
 export default function App() {
   const { pathname } = useLocation();
   const bare = pathname === "/login";
+  const { current } = usePlayer();
 
   return (
     <div className="flex min-h-screen flex-col">
       {!bare && <TopBar />}
       <main
         className={
-          bare ? "flex-1 p-4" : "mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-24 sm:px-6 md:pt-6 md:pb-12"
+          bare
+            ? "flex-1 p-4"
+            : `mx-auto w-full max-w-6xl flex-1 px-4 pt-4 sm:px-6 md:pt-6 ${current ? "pb-44 md:pb-28" : "pb-24 md:pb-12"}`
         }
       >
         <Routes>
@@ -56,6 +61,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      {!bare && <PlayerBar />}
       {!bare && <BottomNav />}
     </div>
   );
