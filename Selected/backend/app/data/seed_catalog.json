@@ -1,0 +1,322 @@
+[
+  {
+    "item_id": "album-1474815798",
+    "item_type": "album",
+    "title": "Abbey Road (2019 Mix)",
+    "artist": "The Beatles",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/48/53/43/485343e3-dd6a-0034-faec-f4b6403f8108/13UMGIM63890.rgb.jpg/600x600bb.jpg",
+    "release_date": "1969-09-26T07:00:00Z",
+    "genre": "Rock"
+  },
+  {
+    "item_id": "album-594061854",
+    "item_type": "album",
+    "title": "Rumours",
+    "artist": "Fleetwood Mac",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/4d/13/ba/4d13bac3-d3d5-7581-2c74-034219eadf2b/081227970949.jpg/600x600bb.jpg",
+    "release_date": "1977-02-04T08:00:00Z",
+    "genre": "Rock"
+  },
+  {
+    "item_id": "album-269572838",
+    "item_type": "album",
+    "title": "Thriller",
+    "artist": "Michael Jackson",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/32/4f/fd/324ffda2-9e51-8f6a-0c2d-c6fd2b41ac55/074643811224.jpg/600x600bb.jpg",
+    "release_date": "1982-11-29T08:00:00Z",
+    "genre": "Pop"
+  },
+  {
+    "item_id": "album-1746833068",
+    "item_type": "album",
+    "title": "Purple Rain",
+    "artist": "Prince & The Revolution",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/00/17/f2/0017f24f-e580-b77a-71a8-1bc7b75881bf/603497822065.jpg/600x600bb.jpg",
+    "release_date": "1984-06-25T07:00:00Z",
+    "genre": "Soundtrack"
+  },
+  {
+    "item_id": "album-1097861387",
+    "item_type": "album",
+    "title": "OK Computer",
+    "artist": "Radiohead",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/07/60/ba/0760ba0f-148c-b18f-d0ff-169ee96f3af5/634904078164.png/600x600bb.jpg",
+    "release_date": "1997-05-21T07:00:00Z",
+    "genre": "Alternative"
+  },
+  {
+    "item_id": "album-1276760743",
+    "item_type": "album",
+    "title": "The Miseducation of Lauryn Hill",
+    "artist": "Lauryn Hill",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/09/6b/55/096b55c4-ee8f-23bd-df8f-0ca0821f3028/886446727189.jpg/600x600bb.jpg",
+    "release_date": "1998-08-19T07:00:00Z",
+    "genre": "Pop"
+  },
+  {
+    "item_id": "album-1440856219",
+    "item_type": "album",
+    "title": "Back to Black",
+    "artist": "Amy Winehouse",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/cf/3f/09/cf3f0994-980d-d8ed-088d-ae89af256b73/15UMGIM24224.rgb.jpg/600x600bb.jpg",
+    "release_date": "2006-10-27T07:00:00Z",
+    "genre": "R&B/Soul"
+  },
+  {
+    "item_id": "album-1471277623",
+    "item_type": "album",
+    "title": "good kid, m.A.A.d city",
+    "artist": "Kendrick Lamar",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/9a/50/a1/9a50a1d8-01c2-2504-8d99-3f2fc7e5c2ff/12UMGIM52988.rgb.jpg/600x600bb.jpg",
+    "release_date": "2012-10-22T07:00:00Z",
+    "genre": "Hip-Hop/Rap"
+  },
+  {
+    "item_id": "album-1544491232",
+    "item_type": "album",
+    "title": "21",
+    "artist": "Adele",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/eb/ca/25/ebca2596-cd1e-b295-91a3-771c868d0a79/191404113868.png/600x600bb.jpg",
+    "release_date": "2011-01-24T08:00:00Z",
+    "genre": "Pop"
+  },
+  {
+    "item_id": "album-617154241",
+    "item_type": "album",
+    "title": "Random Access Memories",
+    "artist": "Daft Punk",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/e8/43/5f/e8435ffa-b6b9-b171-40ab-4ff3959ab661/886443919266.jpg/600x600bb.jpg",
+    "release_date": "2013-05-17T07:00:00Z",
+    "genre": "Pop"
+  },
+  {
+    "item_id": "album-1636789969",
+    "item_type": "album",
+    "title": "RENAISSANCE",
+    "artist": "Beyoncé",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/fe/ba/43/feba43be-99e8-ad8c-9fad-1bfdea7a4e98/196589344267.jpg/600x600bb.jpg",
+    "release_date": "2022-07-29T07:00:00Z",
+    "genre": "Pop"
+  },
+  {
+    "item_id": "album-1065973975",
+    "item_type": "album",
+    "title": "Wish You Were Here",
+    "artist": "Pink Floyd",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/aa/e0/ab/aae0ab6a-d906-a189-81bf-70b56aa43f7a/886445635843.jpg/600x600bb.jpg",
+    "release_date": "1975-09-12T07:00:00Z",
+    "genre": "Rock"
+  },
+  {
+    "item_id": "album-1109714933",
+    "item_type": "album",
+    "title": "In Rainbows",
+    "artist": "Radiohead",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/dd/50/c7/dd50c790-99ac-d3d0-5ab8-e3891fb8fd52/634904032463.png/600x600bb.jpg",
+    "release_date": "2007-10-10T07:00:00Z",
+    "genre": "Alternative"
+  },
+  {
+    "item_id": "album-1440935467",
+    "item_type": "album",
+    "title": "1989",
+    "artist": "Taylor Swift",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/89/4a/4a/894a4ab9-b0b0-9ea5-ca41-8da0b9b79453/14UMDIM03405.rgb.jpg/600x600bb.jpg",
+    "release_date": "2014-10-27T07:00:00Z",
+    "genre": "Pop"
+  },
+  {
+    "item_id": "album-1658650093",
+    "item_type": "album",
+    "title": "SOS",
+    "artist": "SZA",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/62/93/13/6293132e-20ff-67ab-3d1f-96bb6797a6ba/196589564955.jpg/600x600bb.jpg",
+    "release_date": "2022-12-09T08:00:00Z",
+    "genre": "R&B/Soul"
+  },
+  {
+    "item_id": "album-1499385848",
+    "item_type": "album",
+    "title": "After Hours",
+    "artist": "The Weeknd",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2b/b9/fe/2bb9fef5-d7f3-8345-25a9-db0e79fde4e4/20UMGIM11048.rgb.jpg/600x600bb.jpg",
+    "release_date": "2020-03-20T07:00:00Z",
+    "genre": "R&B/Soul"
+  },
+  {
+    "item_id": "album-1492263092",
+    "item_type": "album",
+    "title": "Blue",
+    "artist": "Joni Mitchell",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/00/a2/43/00a24363-cf69-bfd2-a26a-a042d57ab141/075992719926.jpg/600x600bb.jpg",
+    "release_date": "1971-06-22T07:00:00Z",
+    "genre": "Singer/Songwriter"
+  },
+  {
+    "item_id": "album-268443092",
+    "item_type": "album",
+    "title": "Kind of Blue",
+    "artist": "Miles Davis",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music/7f/9f/d6/mzi.vtnaewef.jpg/600x600bb.jpg",
+    "release_date": "1959-08-17T07:00:00Z",
+    "genre": "Jazz"
+  },
+  {
+    "item_id": "album-1440788438",
+    "item_type": "album",
+    "title": "Songs in the Key of Life",
+    "artist": "Stevie Wonder",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music118/v4/eb/1f/12/eb1f12ec-474c-63aa-43af-09282f423b9d/00602537004737.rgb.jpg/600x600bb.jpg",
+    "release_date": "1976-09-28T07:00:00Z",
+    "genre": "Motown"
+  },
+  {
+    "item_id": "album-663097964",
+    "item_type": "album",
+    "title": "AM",
+    "artist": "Arctic Monkeys",
+    "album_title": null,
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/69/9c/b5/699cb5d6-115c-ff73-9d26-e57ea4350d72/887828031795.png/600x600bb.jpg",
+    "release_date": "2013-09-09T07:00:00Z",
+    "genre": "Alternative"
+  },
+  {
+    "item_id": "song-6781024437",
+    "item_type": "song",
+    "title": "Bohemian Rhapsody",
+    "artist": "Queen",
+    "album_title": "A Night At The Opera (Deluxe Edition)",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/8b/0a/ea/8b0aea60-6f4a-195b-5958-cdf459c2333b/602527644271.jpg/600x600bb.jpg",
+    "release_date": "1975-10-31T12:00:00Z",
+    "genre": "Rock"
+  },
+  {
+    "item_id": "song-269573364",
+    "item_type": "song",
+    "title": "Billie Jean",
+    "artist": "Michael Jackson",
+    "album_title": "Thriller",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/32/4f/fd/324ffda2-9e51-8f6a-0c2d-c6fd2b41ac55/074643811224.jpg/600x600bb.jpg",
+    "release_date": "1982-11-29T08:00:00Z",
+    "genre": "Pop"
+  },
+  {
+    "item_id": "song-1440783625",
+    "item_type": "song",
+    "title": "Smells Like Teen Spirit",
+    "artist": "Nirvana",
+    "album_title": "Nevermind",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/95/fd/b9/95fdb9b2-6d2b-92a6-97f2-51c1a6d77f1a/00602527874609.rgb.jpg/600x600bb.jpg",
+    "release_date": "1991-09-10T12:00:00Z",
+    "genre": "Rock"
+  },
+  {
+    "item_id": "song-1774799818",
+    "item_type": "song",
+    "title": "Hey Ya!",
+    "artist": "Outkast",
+    "album_title": "Speakerboxxx/The Love Below",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/71/ae/6a/71ae6a46-99a6-e9d8-d7f3-41c0f2df45c4/196872579123.jpg/600x600bb.jpg",
+    "release_date": "2003-09-23T12:00:00Z",
+    "genre": "Hip-Hop/Rap"
+  },
+  {
+    "item_id": "song-202272624",
+    "item_type": "song",
+    "title": "Dreams",
+    "artist": "Fleetwood Mac",
+    "album_title": "Greatest Hits",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/d2/48/f4/d248f4ae-a7e4-a48e-1588-6617de3e8d76/mzi.izeorbmm.jpg/600x600bb.jpg",
+    "release_date": "1987-04-14T07:00:00Z",
+    "genre": "Rock"
+  },
+  {
+    "item_id": "song-1440891171",
+    "item_type": "song",
+    "title": "Mr. Brightside",
+    "artist": "The Killers",
+    "album_title": "Direct Hits",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/11/64/9c/11649c80-2066-dba8-77a9-df7eecae26c1/17UM1IM06937.rgb.jpg/600x600bb.jpg",
+    "release_date": "2003-09-23T12:00:00Z",
+    "genre": "Rock"
+  },
+  {
+    "item_id": "song-1440808985",
+    "item_type": "song",
+    "title": "Superstition",
+    "artist": "Stevie Wonder",
+    "album_title": "Talking Book",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/62/61/61/626161c0-f4d7-e6ff-8586-768340ef278f/00602537002382.rgb.jpg/600x600bb.jpg",
+    "release_date": "1972-10-24T07:00:00Z",
+    "genre": "R&B/Soul"
+  },
+  {
+    "item_id": "song-1146195714",
+    "item_type": "song",
+    "title": "Pink + White",
+    "artist": "Frank Ocean",
+    "album_title": "Blonde",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/bb/45/68/bb4568f3-68cd-619d-fbcb-4e179916545d/BlondCover-Final.jpg/600x600bb.jpg",
+    "release_date": "2016-08-20T07:00:00Z",
+    "genre": "Pop"
+  },
+  {
+    "item_id": "song-1499378607",
+    "item_type": "song",
+    "title": "Blinding Lights",
+    "artist": "The Weeknd",
+    "album_title": "After Hours",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/6f/bc/e6/6fbce6c4-c38c-72d8-4fd0-66cfff32f679/20UMGIM12176.rgb.jpg/600x600bb.jpg",
+    "release_date": "2019-11-29T08:00:00Z",
+    "genre": "R&B/Soul"
+  },
+  {
+    "item_id": "song-1440882165",
+    "item_type": "song",
+    "title": "HUMBLE.",
+    "artist": "Kendrick Lamar",
+    "album_title": "DAMN.",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/ab/16/ef/ab16efe9-e7f1-66ec-021c-5592a23f0f9e/17UMGIM88793.rgb.jpg/600x600bb.jpg",
+    "release_date": "2017-03-30T12:00:00Z",
+    "genre": "Hip-Hop/Rap"
+  },
+  {
+    "item_id": "song-1657869393",
+    "item_type": "song",
+    "title": "Kill Bill",
+    "artist": "SZA",
+    "album_title": "SOS",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/bd/3b/a9/bd3ba9fb-9609-144f-bcfe-ead67b5f6ab3/196589564931.jpg/600x600bb.jpg",
+    "release_date": "2022-12-09T12:00:00Z",
+    "genre": "R&B/Soul"
+  },
+  {
+    "item_id": "song-1538003843",
+    "item_type": "song",
+    "title": "Levitating",
+    "artist": "Dua Lipa",
+    "album_title": "Future Nostalgia",
+    "artwork_url": "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/6c/11/d6/6c11d681-aa3a-d59e-4c2e-f77e181026ab/190295092665.jpg/600x600bb.jpg",
+    "release_date": "2020-03-27T12:00:00Z",
+    "genre": "Pop"
+  }
+]
