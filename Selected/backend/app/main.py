@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import config
 from app.db import Database
+from app.monitor import install_monitor
 from app.security import AuthGuard, TokenSigner
 from app.services.auth_service import AuthService
 from app.services.catalog_service import CatalogService
@@ -57,9 +58,10 @@ def create_app(
         seed_path=config.SEED_CATALOG,
         preload_charts=config.PRELOAD_CHARTS if preload_charts is None else preload_charts,
     )
+    # Profile goes first so its tables exist before Auth creates the test admin's profile.
     services = [
-        AuthService(db, auth, profiles=profiles),
         profiles,
+        AuthService(db, auth, profiles=profiles),
         ReviewService(db, auth, catalog=catalog, profiles=profiles),
         catalog,
         FeedService(db, auth, profiles=profiles),
@@ -81,6 +83,8 @@ def create_app(
 
     for service in services:
         app.include_router(service.routes())
+    # Admin-only log of recent API requests (the Server Monitor page).
+    app.state.request_log = install_monitor(app, auth)
 
     @app.get("/api/health", tags=["health"])
     async def health():

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Disc3 } from "lucide-react";
+import { AudioLines, Disc3, Loader2, Play } from "lucide-react";
 import { api } from "@/api.js";
+import { cn } from "@/lib/utils";
+import { usePlayer } from "@/player.jsx";
 import { Skeleton } from "@/components/ui/skeleton";
 import AlbumArt from "@/components/AlbumArt.jsx";
 import FilterChips from "@/components/FilterChips.jsx";
@@ -15,20 +17,40 @@ const VIEWS = [
 ];
 
 function SongRow({ song, rank }) {
+  const player = usePlayer();
+  const active = player.isActive(song.item_id);
   return (
-    <Link
-      to={`/item/${song.item_id}`}
-      className="group flex items-center gap-3 rounded-md px-2 py-1.5 outline-none transition-colors hover:bg-secondary/70 focus-visible:ring-3 focus-visible:ring-ring/50"
-    >
-      <span className="w-6 shrink-0 text-right text-sm tabular-nums text-muted-foreground">{rank}</span>
+    <div className="group relative flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-secondary/70 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50">
+      <button
+        type="button"
+        onClick={() => (active ? player.toggle() : player.playItem(song))}
+        aria-label={active && player.playing ? `Pause ${song.title}` : `Play ${song.title}`}
+        className="relative z-10 grid w-6 shrink-0 place-items-center text-sm tabular-nums text-muted-foreground outline-none focus-visible:text-primary"
+      >
+        {player.loadingItemId === song.item_id ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : active && player.playing ? (
+          <AudioLines className="size-4 text-primary" />
+        ) : (
+          <>
+            <span className={cn("group-hover:hidden", active && "text-primary")}>{rank}</span>
+            <Play className="hidden size-3.5 fill-current text-foreground group-hover:block" />
+          </>
+        )}
+      </button>
       <AlbumArt src={song.artwork_url} alt={song.title} size="sm" />
       <div className="grid min-w-0 flex-1">
-        <span className="truncate font-medium">{song.title}</span>
+        <Link
+          to={`/item/${song.item_id}`}
+          className={cn("truncate font-medium outline-none after:absolute after:inset-0 after:rounded-md", active && "text-primary")}
+        >
+          {song.title}
+        </Link>
         <span className="truncate text-xs text-muted-foreground">{song.artist}</span>
       </div>
       <span className="hidden min-w-0 flex-1 truncate text-sm text-muted-foreground md:block">{song.album_title}</span>
       {song.review_count > 0 && <Stars value={song.avg_rating} size="xs" className="shrink-0" />}
-    </Link>
+    </div>
   );
 }
 

@@ -1,16 +1,19 @@
 import { NavLink } from "react-router-dom";
-import { House, Search, User } from "lucide-react";
+import { Activity, House, Search, User } from "lucide-react";
+import { useAuth } from "@/auth.jsx";
 import { cn } from "@/lib/utils";
 
 export const navItems = [
   { to: "/", label: "Home", Icon: House, end: true },
   { to: "/search", label: "Search", Icon: Search },
   { to: "/profile", label: "Profile", Icon: User },
+  { to: "/monitor", label: "Monitor", Icon: Activity, adminOnly: true },
 ];
 
-/** Nav links shown in the top bar and the phone tab bar. */
+/** Nav links the current user may see. The Server Monitor is for admins only. */
 export function useNavItems() {
-  return navItems;
+  const { isAdmin } = useAuth();
+  return navItems.filter((item) => !item.adminOnly || isAdmin);
 }
 
 /** Tab bar for phones. On wider screens the same links are in the top bar. */

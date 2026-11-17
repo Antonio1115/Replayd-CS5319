@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
+import { ShieldAlert } from "lucide-react";
 import { api, getToken, setToken } from "./api.js";
 
 const AuthContext = createContext(null);
@@ -43,6 +44,7 @@ export function AuthProvider({ children }) {
       loading,
       avatarUrl,
       setAvatarUrl,
+      isAdmin: Boolean(user?.is_admin),
       login: async (username, password) => start(await api.login(username, password)),
       register: async (username, password) => start(await api.register(username, password)),
       logout: () => {
@@ -57,6 +59,21 @@ export function AuthProvider({ children }) {
 
 export function useAuth() {
   return useContext(AuthContext);
+}
+
+export function RequireAdmin({ children }) {
+  const { user, loading, isAdmin } = useAuth();
+  const location = useLocation();
+  if (loading) return null;
+  if (isAdmin) return children;
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  return (
+    <div className="mx-auto grid max-w-md justify-items-center gap-2 rounded-xl border border-dashed bg-card/50 px-6 py-10 text-center">
+      <ShieldAlert className="size-8 text-primary/60" />
+      <h1 className="text-lg font-semibold">Admins only</h1>
+      <p className="text-sm text-muted-foreground">The Server Monitor is only available to admin accounts.</p>
+    </div>
+  );
 }
 
 export function RequireAuth({ children }) {

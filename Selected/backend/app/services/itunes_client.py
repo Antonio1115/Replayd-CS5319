@@ -38,6 +38,21 @@ def normalize(result: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def normalize_track(result: dict[str, Any]) -> dict[str, Any] | None:
+    """A playable track: catalog fields plus the 30-second preview and Apple Music link."""
+    item = normalize(result)
+    if item is None or item["item_type"] != "song":
+        return None
+    return {
+        **item,
+        "track_number": result.get("trackNumber"),
+        "disc_number": result.get("discNumber"),
+        "duration_ms": result.get("trackTimeMillis"),
+        "preview_url": result.get("previewUrl"),
+        "apple_url": result.get("trackViewUrl"),
+    }
+
+
 def normalize_chart(result: dict[str, Any], kind: str) -> dict[str, Any] | None:
     """Map an Apple Music top-chart entry onto Replayd's catalog item shape."""
     if not result.get("id") or kind not in ("album", "song"):
@@ -97,8 +112,11 @@ class ITunesClient:
         response.raise_for_status()
         return response.json().get("results", [])
 
-    async def lookup(self, itunes_id: str) -> list[dict[str, Any]]:
-        response = await self._http().get("/lookup", params={"id": itunes_id})
+    async def lookup(self, itunes_id: str, entity: str | None = None) -> list[dict[str, Any]]:
+        params = {"id": itunes_id}
+        if entity:
+            params.update(entity=entity, limit=200)
+        response = await self._http().get("/lookup", params=params)
         response.raise_for_status()
         return response.json().get("results", [])
 

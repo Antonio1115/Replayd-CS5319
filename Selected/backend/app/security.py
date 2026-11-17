@@ -35,6 +35,7 @@ def _b64decode(text: str) -> bytes:
 class CurrentUser:
     id: int
     username: str
+    is_admin: bool = False
 
 
 class TokenSigner:
@@ -48,7 +49,7 @@ class TokenSigner:
         return _b64encode(hmac.new(self._secret, body.encode(), hashlib.sha256).digest())
 
     def issue(self, user: CurrentUser) -> str:
-        claims = {"uid": user.id, "usr": user.username, "exp": int(time.time()) + self._ttl}
+        claims = {"uid": user.id, "usr": user.username, "adm": user.is_admin, "exp": int(time.time()) + self._ttl}
         body = _b64encode(json.dumps(claims).encode())
         return f"{body}.{self._sign(body)}"
 
@@ -60,7 +61,9 @@ class TokenSigner:
             claims = json.loads(_b64decode(body))
             if claims["exp"] < time.time():
                 return None
-            return CurrentUser(id=int(claims["uid"]), username=str(claims["usr"]))
+            return CurrentUser(
+                id=int(claims["uid"]), username=str(claims["usr"]), is_admin=claims.get("adm") is True
+            )
         except (ValueError, KeyError, TypeError):
             return None
 
@@ -85,3 +88,9 @@ class AuthGuard:
 
     def optional(self, authorization: str | None = Header(default=None)) -> CurrentUser | None:
         return self._resolve(authorization)
+
+    def admin(self, authorization: str | None = Header(default=None)) -> CurrentUser:
+        user = self.required(authorization)
+        if not user.is_admin:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins only")
+        return user

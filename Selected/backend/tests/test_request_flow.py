@@ -20,6 +20,7 @@ ALBUM = {
 def client(tmp_path):
     app = create_app(db_path=tmp_path / "test.db", secret="test-secret", preload_charts=False)
     with TestClient(app) as test_client:
+        test_client.app_db_path = tmp_path / "test.db"
         yield test_client
 
 
@@ -35,7 +36,7 @@ def test_health_reports_architecture(client):
 
 def test_profile_exists_as_soon_as_account_is_created(client):
     response = client.post("/api/auth/register", json={"username": "dana", "password": "secret123"})
-    assert response.json()["user"] == {"id": response.json()["user"]["id"], "username": "dana"}
+    assert response.json()["user"] == {"id": response.json()["user"]["id"], "username": "dana", "is_admin": False}
     profile = client.get("/api/profiles/dana").json()
     assert profile["display_name"] == "dana" and profile["review_count"] == 0
 

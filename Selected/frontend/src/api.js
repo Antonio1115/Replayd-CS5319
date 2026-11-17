@@ -57,6 +57,7 @@ export const api = {
   home: (type = "all") => request(`/catalog/home?type=${enc(type)}`),
   genres: () => request("/catalog/genres"),
   genre: (slug) => request(`/catalog/genres/${enc(slug)}`),
+  tracks: (itemId) => request(`/catalog/items/${enc(itemId)}/tracks`),
 
   submitReview: (review) => request("/reviews", { method: "POST", body: review }),
   recentReviews: () => request("/reviews/recent"),
@@ -72,6 +73,9 @@ export const api = {
   deleteAvatar: () => request("/profiles/me/avatar", { method: "DELETE" }),
   follow: (username) => request(`/profiles/${enc(username)}/follow`, { method: "POST" }),
   unfollow: (username) => request(`/profiles/${enc(username)}/follow`, { method: "DELETE" }),
+
+  monitorRequests: (limit = 50) => request(`/monitor/requests?limit=${limit}`),
+  monitorStats: () => request("/monitor/stats"),
 
 };
 

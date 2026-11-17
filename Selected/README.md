@@ -6,8 +6,8 @@ when a request needs work from several services, the service handling it calls t
 all of the work commits in one database transaction.
 
 The user interface is the same as the Event-Driven build in [`../Unselected/`](../Unselected/), and so is
-the HTTP API it uses. The only UI difference is that there is no Events page, because there is no event
-router to monitor.
+the HTTP API it uses. The one difference is the admin page: instead of an Events page (there is no event
+router here), admins get a **Server Monitor** that shows every API request and how long the server took.
 
 ## Platform
 
@@ -52,8 +52,9 @@ cd backend
 
 The tests cover the full request flows (sign-up, reviews, follows, the home feed, profiles and the Top 4),
 the fact that every effect of a request is visible as soon as it returns, the rollback when one step of a
-review fails, profile pictures, and the catalog preload and Home shelves (works offline, trending and
-genre charts, top rated). They don't need network access.
+review fails, profile pictures, album tracklists with previews, admin accounts and the Server Monitor,
+and the catalog preload and Home shelves (works offline, trending and genre charts, top rated). They
+don't need network access.
 
 ### Configuration
 
@@ -65,6 +66,45 @@ genre charts, top rated). They don't need network access.
 | `PORT`                   | `8000`                  | Server port                                          |
 
 To reset all data, stop the server and delete `backend/replayd_cs.db`.
+
+### Listening to music
+
+Same as the Event-Driven build. Album pages list every song right under the header, each with a
+30-second iTunes preview: click a row to play from that song, or press **Play Preview**. Cards and genre
+song lists have play buttons too, and a player bar keeps playing while you move between pages.
+**Open in Spotify** and **Apple Music** links open the full music in those apps.
+
+The previews stream straight from Apple to the browser. The Music Catalog only stores the preview links
+(`GET /api/catalog/items/<id>/tracks`, cached for a week). Fetching a tracklist saves the album and its
+songs as catalog items in the same transaction, so every song can be opened and reviewed.
+
+### Admin accounts and the Server Monitor
+
+The **Monitor** page (`/monitor`) is for admins. A small middleware times every `/api` request and keeps
+the most recent 500 in memory: the route, which service handled it, the status, the user, and the time
+taken. The page shows per-endpoint counts, average, 95th-percentile and maximum times, and the latest
+requests (`GET /api/monitor/stats`, `GET /api/monitor/requests`). Everyone else gets `403 Forbidden`.
+Because each request does all of its work before responding, these timings show the full cost of an
+action. For example, `POST /api/reviews` includes saving the review and updating the album's stats.
+
+For testing, the backend creates one admin account on first startup:
+
+| Username        | Password        |
+| --------------- | --------------- |
+| `replayd_admin` | `replayd_admin` |
+
+Admin access is stored on each account (the `is_admin` column in `users`) and read at login into the
+signed token. To give or remove it, run these from `backend/` with the venv active. The user must log out
+and back in for a change to take effect.
+
+```bash
+python -m app.manage make-admin <username>
+python -m app.manage remove-admin <username>
+python -m app.manage list-admins
+```
+
+In production you would not ship a default password. The first admin would be created with
+`make-admin`.
 
 ### Preloaded music and the Home page
 
@@ -81,10 +121,10 @@ All components run in one server process and share one SQLite database, with for
 
 | Component             | Owns tables                                       | Calls directly                                              |
 | --------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
-| Authentication        | `users`                                           | Profile (`create_profile`)                                  |
+| Authentication        | `users` (including `is_admin`)                    | Profile (`create_profile`)                                  |
 | User Profile          | `profiles`, `follows`, `profile_avatars`          | —                                                           |
 | Rating & Review       | `reviews`                                         | Catalog (`ensure_item`, `record_rating`), Profile (`touch_activity`, `avatar_urls`) |
-| Music Catalog         | `catalog_items`, `catalog_featured`               | iTunes Search API, Apple Music charts                       |
+| Music Catalog         | `catalog_items`, `catalog_featured`, `catalog_tracks` | iTunes Search API, Apple Music charts                       |
 | Social Feed           | — (reads `reviews` and `follows`)                 | Profile (`avatar_urls`)                                     |
 
 Connectors:
@@ -94,6 +134,7 @@ Connectors:
 - **SQL**: services → the shared database. Services may join across tables they don't own when they
   only read, for example the feed joins `follows` with `reviews`.
 - **HTTP**: Music Catalog → iTunes Search API and Apple Music top-charts feed.
+- **Audio streams**: the browser plays previews directly from Apple. Audio never passes through the server.
 
 ### Request flow: submitting a review
 
@@ -129,7 +170,7 @@ without its stats.
 | After a review is posted | Stats, counts and feeds are current when the request returns | Updated a moment later as subscribers process events |
 | A failing step | The request fails and rolls back | The review is kept, and the failed delivery is retried |
 | Adding a new reaction to reviews | Edit `ReviewService.submit` | Add a new subscriber, without changing the publisher |
-| Debugging | Follow one call stack | Follow events across services (Events page) |
+| Debugging | Follow one call stack (Server Monitor page) | Follow events across services (Events page) |
 
 ### Source layout
 
@@ -140,6 +181,8 @@ backend/
     main.py                 wires the database and services together
     config.py, db.py        settings and SQLite access (write transactions use BEGIN IMMEDIATE)
     security.py             password hashing and signed tokens
+    monitor.py              request timing middleware and /api/monitor routes (Server Monitor)
+    manage.py               admin commands (make-admin, remove-admin, list-admins)
     services/
       base.py               Service base class
       auth_service.py
@@ -158,5 +201,6 @@ frontend/
     index.css               Tailwind entry and shadcn theme (Replayd purple palette)
     components/ui/          shadcn/ui components (generated by the shadcn CLI)
     components/             app components built on shadcn (review card, stars, nav…)
-    pages/                  Login, Home, Search, Genre, Item, Profile, Edit Profile
+    player.jsx              preview player shared by every page
+    pages/                  Login, Home, Search, Genre, Item, Profile, Edit Profile, Monitor
 ```

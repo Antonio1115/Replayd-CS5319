@@ -19,6 +19,11 @@ export default function TopBar() {
           <Disc3 className="size-6" />
           Replayd
         </Link>
+        {user?.is_admin && (
+          <Badge variant="outline" className="hidden border-primary/40 text-primary sm:inline-flex">
+            Admin
+          </Badge>
+        )}
         <Badge
           variant="secondary"
           title="This build handles each request directly: services call each other and respond when all work is done"
