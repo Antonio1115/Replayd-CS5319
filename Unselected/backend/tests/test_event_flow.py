@@ -27,7 +27,7 @@ def wait_for(predicate, timeout=5.0):
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(db_path=tmp_path / "test.db", secret="test-secret", event_delay_ms=0)
+    app = create_app(db_path=tmp_path / "test.db", secret="test-secret", event_delay_ms=0, preload_charts=False)
     with TestClient(app) as test_client:
         yield test_client
 

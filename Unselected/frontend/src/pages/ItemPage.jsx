@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import AlbumArt from "@/components/AlbumArt.jsx";
+import ItemShelf from "@/components/ItemShelf.jsx";
 import ReviewCard from "@/components/ReviewCard.jsx";
 import { StarInput, Stars } from "@/components/Stars.jsx";
 import { EmptyState, ErrorAlert } from "@/components/PageStates.jsx";
@@ -51,6 +52,7 @@ export default function ItemPage() {
   const [submitting, setSubmitting] = useState(false);
   const [sync, setSync] = useState(null);
   const [favoriteMsg, setFavoriteMsg] = useState("");
+  const [moreByArtist, setMoreByArtist] = useState(null);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -61,16 +63,43 @@ export default function ItemPage() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     setItem(null);
     setError("");
+    setReviews([]);
+    setMoreByArtist(null);
+    setRating(0);
+    setBody("");
+    setFormError("");
+    setSync(null);
+    setFavoriteMsg("");
     Promise.all([api.getItem(itemId), api.itemReviews(itemId)])
       .then(([itemData, reviewData]) => {
-        if (!mounted.current) return;
+        if (cancelled) return;
         setItem(itemData);
         setReviews(reviewData);
+        // Discovery: other albums by the same artist (best effort).
+        api
+          .search(itemData.artist, "album")
+          .then((albums) =>
+            !cancelled &&
+            setMoreByArtist(
+              albums.filter((a) => a.item_id !== itemData.item_id && a.artist === itemData.artist).slice(0, 12)
+            )
+          )
+          .catch(() => !cancelled && setMoreByArtist([]));
       })
-      .catch((err) => mounted.current && setError(err.message));
+      .catch((err) => !cancelled && setError(err.message));
+    return () => {
+      cancelled = true;
+    };
   }, [itemId]);
+
+  function goBack() {
+    // Opened directly (e.g. from a shared link) there is no in-app page to go back to.
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate("/");
+  }
 
   async function waitForStats(previousCount) {
     // Catalog stats are updated by the Catalog Service when it receives the
@@ -78,8 +107,8 @@ export default function ItemPage() {
     setSync("pending");
     for (let attempt = 0; attempt < 20 && mounted.current; attempt++) {
       await sleep(250);
-      const fresh = await api.getItem(itemId);
-      if (fresh.review_count > previousCount) {
+      const fresh = await api.getItem(itemId).catch(() => null);
+      if (fresh && fresh.review_count > previousCount) {
         if (mounted.current) {
           setItem(fresh);
           setSync("done");
@@ -145,7 +174,7 @@ export default function ItemPage() {
 
   return (
     <div className="grid gap-4">
-      <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => navigate(-1)}>
+      <Button variant="ghost" size="sm" className="justify-self-start" onClick={goBack}>
         <ArrowLeft data-icon="inline-start" />
         Back
       </Button>
@@ -249,6 +278,10 @@ export default function ItemPage() {
             {reviews.map((review) => (
               <ReviewCard key={review.id} review={review} showItem={false} />
             ))}
+          </div>
+
+          <div className="mt-2">
+            <ItemShelf title={`More by ${item.artist}`} items={moreByArtist} />
           </div>
         </>
       )}

@@ -4,6 +4,7 @@ import { Disc3, Users } from "lucide-react";
 import { api } from "@/api.js";
 import { useAuth } from "@/auth.jsx";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import ItemShelf from "@/components/ItemShelf.jsx";
 import ReviewCard from "@/components/ReviewCard.jsx";
 import SearchBar from "@/components/SearchBar.jsx";
 import { EmptyState, ErrorAlert, ListSkeleton } from "@/components/PageStates.jsx";
@@ -13,7 +14,15 @@ export default function HomePage() {
   const [tab, setTab] = useState("recent");
   const [reviews, setReviews] = useState(null);
   const [error, setError] = useState("");
+  const [featured, setFeatured] = useState(null);
   const activeTab = user ? tab : "recent";
+
+  useEffect(() => {
+    // The shelves are a nice-to-have; if they fail the page still works.
+    api.featured().then(setFeatured).catch(() => setFeatured({}));
+  }, []);
+
+  const trending = featured?.trending_albums?.length ? featured.trending_albums : featured?.classic_albums;
 
   useEffect(() => {
     let cancelled = false;
@@ -30,7 +39,22 @@ export default function HomePage() {
   return (
     <div className="grid gap-4">
       <SearchBar />
-      <Tabs value={activeTab} onValueChange={setTab}>
+      <ItemShelf
+        title={featured?.trending_albums?.length ? "Trending Albums" : "Popular Albums"}
+        description={featured?.trending_albums?.length ? "Most played on Apple Music this week" : "All-time favorites to get you started"}
+        items={featured ? trending ?? [] : null}
+        ranked={Boolean(featured?.trending_albums?.length)}
+      />
+      {featured?.top_rated?.length > 0 && (
+        <ItemShelf title="Top Rated on Replayd" description="Highest average rating from our community" items={featured.top_rated} />
+      )}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">Reviews</h2>
+        <Link to="/search" className="text-sm font-medium text-primary hover:underline">
+          Browse music
+        </Link>
+      </div>
+      <Tabs value={activeTab} onValueChange={setTab} className="-mt-2">
         <TabsList>
           <TabsTrigger value="recent" className="px-3">
             Recent Reviews

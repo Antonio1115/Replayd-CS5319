@@ -25,6 +25,9 @@ class Service:
     def register_subscriptions(self) -> None:
         pass
 
+    async def on_startup(self) -> None:
+        """Runs in the background once the event router is up. Must not block startup."""
+
     def routes(self) -> APIRouter:
         raise NotImplementedError
 

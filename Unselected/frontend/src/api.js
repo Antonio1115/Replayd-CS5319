@@ -53,6 +53,7 @@ export const api = {
 
   search: (term, type = "all") => request(`/catalog/search?term=${enc(term)}&type=${enc(type)}`),
   getItem: (itemId) => request(`/catalog/items/${enc(itemId)}`),
+  featured: (limit = 12) => request(`/catalog/featured?limit=${limit}`),
 
   submitReview: (review) => request("/reviews", { method: "POST", body: review }),
   recentReviews: () => request("/reviews/recent"),

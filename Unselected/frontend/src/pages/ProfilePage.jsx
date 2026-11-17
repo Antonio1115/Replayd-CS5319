@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { MessageSquare, Music, Pencil, UserCheck, UserPlus } from "lucide-react";
+import { MessageSquare, Music, Pencil, Plus, UserCheck, UserPlus } from "lucide-react";
 import { api, sleep } from "@/api.js";
 import { useAuth } from "@/auth.jsx";
 import { Button } from "@/components/ui/button";
@@ -56,6 +56,7 @@ export default function ProfilePage() {
   const [reviews, setReviews] = useState([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -75,10 +76,11 @@ export default function ProfilePage() {
 
   async function toggleFollow() {
     setBusy(true);
+    setActionError("");
     try {
       setProfile(profile.is_following ? await api.unfollow(username) : await api.follow(username));
     } catch (err) {
-      setError(err.message);
+      setActionError(err.message);
     } finally {
       setBusy(false);
     }
@@ -128,6 +130,7 @@ export default function ProfilePage() {
               <Link to="/login">Log in to follow</Link>
             </Button>
           )}
+          {actionError && <ErrorAlert>{actionError}</ErrorAlert>}
         </CardContent>
       </Card>
 
@@ -149,6 +152,13 @@ export default function ProfilePage() {
                 className="transition-transform group-hover:scale-[1.03]"
               />
               <span className="truncate text-xs">{album.title}</span>
+            </Link>
+          ) : profile.is_me ? (
+            <Link key={i} to="/search?type=album" className="group grid min-w-0 gap-1" title="Find an album to add">
+              <div className="grid aspect-square w-full place-items-center rounded-md border border-dashed bg-card/60 text-muted-foreground/50 transition-colors group-hover:border-primary group-hover:text-primary">
+                <Plus className="size-1/3" />
+              </div>
+              <span className="text-xs text-muted-foreground group-hover:text-primary">Add album</span>
             </Link>
           ) : (
             <div key={i} className="grid min-w-0 gap-1">

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -41,6 +42,7 @@ def create_app(
     secret: str | None = None,
     event_delay_ms: int | None = None,
     itunes: ITunesClient | None = None,
+    preload_charts: bool | None = None,
 ) -> FastAPI:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -53,7 +55,14 @@ def create_app(
         AuthService(db, router, auth),
         ProfileService(db, router, auth),
         ReviewService(db, router, auth),
-        CatalogService(db, router, auth, itunes=itunes),
+        CatalogService(
+            db,
+            router,
+            auth,
+            itunes=itunes,
+            seed_path=config.SEED_CATALOG,
+            preload_charts=config.PRELOAD_CHARTS if preload_charts is None else preload_charts,
+        ),
         FeedService(db, router, auth),
     ]
     for service in services:
@@ -63,7 +72,12 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         await router.start()
+        # Startup work such as fetching charts runs in the background so the server is usable right away.
+        startup_tasks = [asyncio.create_task(service.on_startup()) for service in services]
         yield
+        for task in startup_tasks:
+            task.cancel()
+        await asyncio.gather(*startup_tasks, return_exceptions=True)
         await router.stop()
         await itunes.close()
 

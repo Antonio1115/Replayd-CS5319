@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import AlbumArt from "@/components/AlbumArt.jsx";
+import ItemShelf from "@/components/ItemShelf.jsx";
 import SearchBar from "@/components/SearchBar.jsx";
 import { Stars } from "@/components/Stars.jsx";
 import UserAvatar from "@/components/UserAvatar.jsx";
@@ -31,12 +32,40 @@ function ResultLink({ to, children }) {
   );
 }
 
+function BrowseShelves({ featured, type }) {
+  const list = (name) => (featured ? featured[name] ?? [] : null);
+  const shelves = [
+    { type: "album", title: "Trending Albums", description: "Most played on Apple Music", items: list("trending_albums"), ranked: true },
+    { type: "song", title: "Trending Songs", description: "Most played on Apple Music", items: list("trending_songs"), ranked: true },
+    { type: "album", title: "Classic Albums", description: "Records everyone should rate once", items: list("classic_albums") },
+    { type: "song", title: "Classic Songs", items: list("classic_songs") },
+  ].filter((s) => type === "all" || s.type === type);
+
+  const nothing = featured && shelves.every((s) => !s.items?.length);
+  if (nothing) {
+    return <EmptyState icon={Disc3}>Search the iTunes catalog for an album or song to rate.</EmptyState>;
+  }
+  return (
+    <div className="grid gap-5">
+      {shelves.map((s) => (
+        <ItemShelf key={s.title} {...s} />
+      ))}
+    </div>
+  );
+}
+
 export default function SearchPage() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") || "";
   const type = params.get("type") || "all";
   const [results, setResults] = useState(null);
   const [error, setError] = useState("");
+  const [featured, setFeatured] = useState(null);
+  const browsing = !q && type !== "users";
+
+  useEffect(() => {
+    if (browsing && featured === null) api.featured(20).then(setFeatured).catch(() => setFeatured({}));
+  }, [browsing, featured]);
 
   useEffect(() => {
     if (!q && type !== "users") {
@@ -80,9 +109,7 @@ export default function SearchPage() {
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {results === undefined && <ListSkeleton rows={4} />}
-      {results === null && (
-        <EmptyState icon={Disc3}>Search the iTunes catalog for an album or song to rate.</EmptyState>
-      )}
+      {browsing && <BrowseShelves featured={featured} type={type} />}
       {Array.isArray(results) && results.length === 0 && (
         <EmptyState icon={SearchX}>No results{q && <> for “{q}”</>}.</EmptyState>
       )}

@@ -44,8 +44,9 @@ cd backend
 .venv/Scripts/python -m pytest
 ```
 
-The tests cover the router (duplicate suppression, failure isolation, replay after restart) and the full
-review → catalog / profile / feed event flow.
+The tests cover the router (duplicate suppression, failure isolation, replay after restart), the full
+review → catalog / profile / feed event flow, and the catalog preload (works offline, trending charts,
+top rated). They don't need network access.
 
 ### Configuration
 
@@ -54,12 +55,26 @@ review → catalog / profile / feed event flow.
 | `REPLAYD_DB`             | `backend/replayd_eda.db` | SQLite database file                                 |
 | `REPLAYD_SECRET`         | generated on first run   | Key used to sign login tokens                        |
 | `REPLAYD_EVENT_DELAY_MS` | `0`                      | Delay before dispatching each event (demo only)      |
+| `REPLAYD_PRELOAD_CHARTS` | `1`                      | Fetch Apple Music top charts on startup (`0` = off)  |
 | `PORT`                   | `8000`                   | Server port                                          |
 
 Setting `REPLAYD_EVENT_DELAY_MS=500` makes eventual consistency visible: a submitted review appears
 immediately, but the album's average rating updates a moment later.
 
 To reset all data, stop the server and delete `backend/replayd_eda.db`.
+
+### Preloaded music
+
+The catalog is never empty, even on a fresh database:
+
+1. **Classics (offline).** On startup the Music Catalog loads `backend/app/data/seed_catalog.json`, a bundled
+   list of 20 well-known albums and 12 songs with their iTunes ids and artwork.
+2. **Trending (online).** Right after startup, in the background, it fetches Apple Music's current top
+   20 albums and songs. A failed request is retried up to 3 times. If the charts can't be reached, the
+   previous trending lists are kept and the app still works.
+
+The Home page shows trending albums and the top rated items on Replayd. The Search page, before you type
+anything, shows all four lists. Album pages show other albums by the same artist.
 
 ## Architecture
 
@@ -70,7 +85,7 @@ To reset all data, stop the server and delete `backend/replayd_eda.db`.
 | Authentication        | `users`                                                  | `UserRegistered`                | —                                               |
 | User Profile          | `profiles`, `follows`                                    | `UserFollowed`, `UserUnfollowed`| `UserRegistered`, `ReviewSubmitted`, `ActivityCreated` |
 | Rating & Review       | `reviews`                                                | `ReviewSubmitted`               | —                                               |
-| Music Catalog         | `catalog_items`                                          | —                               | `ReviewSubmitted`                               |
+| Music Catalog         | `catalog_items`, `catalog_featured`                      | —                               | `ReviewSubmitted`                               |
 | Social Feed           | `feed_follow_graph`, `feed_author_activity`, `feed_items`| `ActivityCreated`               | `ReviewSubmitted`, `UserFollowed`, `UserUnfollowed` |
 | Event Router          | `event_log`, `event_deliveries`                          | —                               | —                                               |
 
@@ -78,7 +93,7 @@ Connectors:
 - **HTTP/JSON**: React frontend → each service's REST routes.
 - **Event Router (async pub/sub)**: service → service. The only path between services.
 - **SQL**: each service → its own tables. No service reads another service's tables.
-- **HTTP**: Music Catalog → iTunes Search API.
+- **HTTP**: Music Catalog → iTunes Search API and Apple Music top-charts feed.
 
 ### Event flow: submitting a review
 
@@ -121,8 +136,10 @@ backend/
       profile_service.py
       review_service.py
       catalog_service.py
-      itunes_client.py      iTunes Search API client
+      itunes_client.py      iTunes Search API and top-charts client
       feed_service.py
+    data/
+      seed_catalog.json     bundled albums and songs loaded on startup
   tests/
 frontend/
   src/

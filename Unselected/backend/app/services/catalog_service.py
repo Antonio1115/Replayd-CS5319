@@ -1,4 +1,7 @@
 import asyncio
+import json
+import logging
+from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, status
@@ -7,18 +10,25 @@ from app.events import Event, EventType, utc_now
 from app.services.base import Service
 from app.services.itunes_client import ITunesClient, normalize
 
+log = logging.getLogger("replayd.catalog")
+
 ITEM_COLUMNS = (
     "item_id, item_type, title, artist, album_title, artwork_url, release_date, genre, rating_sum, review_count"
 )
 SEARCH_ENTITIES = {"album": ["album"], "song": ["song"], "all": ["album", "song"]}
+FEATURED_LISTS = ("classic_albums", "classic_songs", "trending_albums", "trending_songs")
+CHART_SIZE = 20
+CHART_ATTEMPTS = 3  # Apple's chart feed occasionally returns 502/504
 
 
 class CatalogService(Service):
     name = "catalog"
 
-    def __init__(self, *args, itunes: ITunesClient, **kwargs):
+    def __init__(self, *args, itunes: ITunesClient, seed_path: Path | None = None, preload_charts: bool = False, **kwargs):
         super().__init__(*args, **kwargs)
         self.itunes = itunes
+        self.seed_path = seed_path
+        self.preload_charts = preload_charts
 
     def init_schema(self) -> None:
         self.db.executescript(
@@ -36,8 +46,77 @@ class CatalogService(Service):
                 review_count INTEGER NOT NULL DEFAULT 0,
                 updated_at   TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS catalog_featured (
+                list_name TEXT NOT NULL,
+                position  INTEGER NOT NULL,
+                item_id   TEXT NOT NULL REFERENCES catalog_items(item_id),
+                PRIMARY KEY (list_name, item_id)
+            );
             """
         )
+        self._load_seed()
+
+    # ---- preloading -----------------------------------------------------------------
+
+    def _replace_featured(self, list_name: str, items: list[dict]) -> None:
+        self._upsert_metadata(items)
+        with self.db.connect() as conn:
+            conn.execute("DELETE FROM catalog_featured WHERE list_name = ?", (list_name,))
+            conn.executemany(
+                "INSERT OR IGNORE INTO catalog_featured (list_name, position, item_id) VALUES (?, ?, ?)",
+                [(list_name, i, item["item_id"]) for i, item in enumerate(items)],
+            )
+
+    def _load_seed(self) -> None:
+        """Load the bundled list of well-known albums and songs. Works offline."""
+        if not self.seed_path or not self.seed_path.exists():
+            return
+        items = json.loads(self.seed_path.read_text(encoding="utf-8"))
+        self._replace_featured("classic_albums", [i for i in items if i["item_type"] == "album"])
+        self._replace_featured("classic_songs", [i for i in items if i["item_type"] == "song"])
+        log.info("Preloaded %d catalog items from %s", len(items), self.seed_path.name)
+
+    async def on_startup(self) -> None:
+        """Refresh the trending lists from Apple's charts. Failures keep the previous lists."""
+        if not self.preload_charts:
+            return
+        for kind in ("album", "song"):
+            items = None
+            for attempt in range(CHART_ATTEMPTS):
+                try:
+                    items = await self.itunes.top_chart(kind, CHART_SIZE)
+                    break
+                except (httpx.HTTPError, ValueError) as exc:
+                    log.warning(
+                        "Top %ss chart attempt %d/%d failed: %s %s",
+                        kind, attempt + 1, CHART_ATTEMPTS, type(exc).__name__, exc,
+                    )
+                    if attempt + 1 < CHART_ATTEMPTS:
+                        await asyncio.sleep(2 ** attempt)
+            if items:
+                self._replace_featured(f"trending_{kind}s", items)
+                log.info("Preloaded %d trending %ss", len(items), kind)
+
+    def _featured(self, list_name: str, limit: int) -> list[dict]:
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT {', '.join('c.' + c.strip() for c in ITEM_COLUMNS.split(','))} "
+                "FROM catalog_featured f JOIN catalog_items c ON c.item_id = f.item_id "
+                "WHERE f.list_name = ? ORDER BY f.position LIMIT ?",
+                (list_name, limit),
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def _top_rated(self, limit: int) -> list[dict]:
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT {ITEM_COLUMNS} FROM catalog_items WHERE review_count > 0 "
+                "ORDER BY CAST(rating_sum AS REAL) / review_count DESC, review_count DESC, title LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    # ---- events ---------------------------------------------------------------------
 
     def register_subscriptions(self) -> None:
         self.subscribe(EventType.REVIEW_SUBMITTED, self._on_review_submitted)
@@ -70,8 +149,10 @@ class CatalogService(Service):
                 "INSERT INTO catalog_items (item_id, item_type, title, artist, album_title, artwork_url, release_date, genre, updated_at) "
                 "VALUES (:item_id, :item_type, :title, :artist, :album_title, :artwork_url, :release_date, :genre, :updated_at) "
                 "ON CONFLICT(item_id) DO UPDATE SET title = excluded.title, artist = excluded.artist, "
-                "album_title = excluded.album_title, artwork_url = excluded.artwork_url, "
-                "release_date = excluded.release_date, genre = excluded.genre, updated_at = excluded.updated_at",
+                "album_title = COALESCE(excluded.album_title, catalog_items.album_title), "
+                "artwork_url = COALESCE(excluded.artwork_url, catalog_items.artwork_url), "
+                "release_date = COALESCE(excluded.release_date, catalog_items.release_date), "
+                "genre = COALESCE(excluded.genre, catalog_items.genre), updated_at = excluded.updated_at",
                 [{**item, "updated_at": now} for item in items],
             )
 
@@ -128,6 +209,13 @@ class CatalogService(Service):
             self._upsert_metadata(list(items.values()))
             stored = self._fetch(list(items))
             return [stored[item_id] for item_id in items]
+
+        @api.get("/featured")
+        async def featured(limit: int = Query(12, ge=1, le=CHART_SIZE)):
+            """Preloaded lists for the home page, plus the best-rated items on Replayd."""
+            lists = {name: self._featured(name, limit) for name in FEATURED_LISTS}
+            lists["top_rated"] = self._top_rated(limit)
+            return lists
 
         @api.get("/items/{item_id}")
         async def get_item(item_id: str):
