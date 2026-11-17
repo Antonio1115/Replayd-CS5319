@@ -5,6 +5,7 @@ const sizes = {
   sm: "size-12",
   md: "size-16",
   lg: "size-28 sm:size-36",
+  xl: "size-48 sm:size-52",
   fill: "aspect-square w-full",
 };
 

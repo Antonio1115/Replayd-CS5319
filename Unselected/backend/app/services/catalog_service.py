@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import time
 from pathlib import Path
 
 import httpx
@@ -9,16 +10,18 @@ from fastapi import APIRouter, HTTPException, Query, status
 from app.events import Event, EventType, utc_now
 from app.services.base import Service
 from app.services.genres import GENRES, GENRES_BY_SLUG, Genre
-from app.services.itunes_client import ITunesClient, normalize
+from app.services.itunes_client import ITunesClient, normalize, normalize_track
 
 log = logging.getLogger("replayd.catalog")
 
 ITEM_COLUMNS = (
     "item_id, item_type, title, artist, album_title, artwork_url, release_date, genre, rating_sum, review_count"
 )
+METADATA_FIELDS = ("item_id", "item_type", "title", "artist", "album_title", "artwork_url", "release_date", "genre")
 SEARCH_ENTITIES = {"album": ["album"], "song": ["song"], "all": ["album", "song"]}
 FEATURED_LISTS = ("classic_albums", "classic_songs", "trending_albums", "trending_songs")
 CHART_SIZE = 20
+TRACKS_CACHE_SECONDS = 7 * 24 * 3600
 GENRE_CHART_SIZE = 16
 CHART_ATTEMPTS = 3  # Apple's chart feed occasionally returns 502/504
 
@@ -47,6 +50,11 @@ class CatalogService(Service):
                 rating_sum   INTEGER NOT NULL DEFAULT 0,
                 review_count INTEGER NOT NULL DEFAULT 0,
                 updated_at   TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS catalog_tracks (
+                item_id    TEXT PRIMARY KEY,
+                data       TEXT NOT NULL,
+                fetched_at REAL NOT NULL
             );
             CREATE TABLE IF NOT EXISTS catalog_featured (
                 list_name TEXT NOT NULL,
@@ -212,6 +220,45 @@ class CatalogService(Service):
                 [{**item, "updated_at": now} for item in items],
             )
 
+    async def _tracks(self, item_id: str) -> dict:
+        with self.db.connect() as conn:
+            cached = conn.execute("SELECT data, fetched_at FROM catalog_tracks WHERE item_id = ?", (item_id,)).fetchone()
+        if cached and time.time() - cached["fetched_at"] < TRACKS_CACHE_SECONDS:
+            return json.loads(cached["data"])
+
+        kind, _, itunes_id = item_id.partition("-")
+        if kind not in ("album", "song") or not itunes_id.isdigit():
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+        try:
+            results = await self.itunes.lookup(itunes_id, entity="song" if kind == "album" else None)
+        except httpx.HTTPError:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Music catalog is temporarily unavailable")
+
+        apple_url = None
+        tracks = []
+        for result in results:
+            if kind == "album" and result.get("wrapperType") == "collection":
+                apple_url = result.get("collectionViewUrl")
+            track = normalize_track(result)
+            if track:
+                tracks.append(track)
+        if kind == "song":
+            apple_url = tracks[0]["apple_url"] if tracks else None
+        tracks.sort(key=lambda t: (t["disc_number"] or 1, t["track_number"] or 0))
+        if not tracks and apple_url is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
+
+        # Songs on the tracklist become catalog items too, so each one can be opened and reviewed.
+        self._upsert_metadata([{k: t[k] for k in METADATA_FIELDS} for t in tracks])
+        data = {"item_id": item_id, "apple_url": apple_url, "tracks": tracks}
+        with self.db.connect() as conn:
+            conn.execute(
+                "INSERT INTO catalog_tracks (item_id, data, fetched_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(item_id) DO UPDATE SET data = excluded.data, fetched_at = excluded.fetched_at",
+                (item_id, json.dumps(data), time.time()),
+            )
+        return data
+
     def _fetch(self, item_ids: list[str]) -> dict[str, dict]:
         if not item_ids:
             return {}
@@ -299,6 +346,12 @@ class CatalogService(Service):
                 "albums": self._genre_items(genre, "album", limit),
                 "songs": self._genre_items(genre, "song", limit),
             }
+
+        @api.get("/items/{item_id}/tracks")
+        async def tracks(item_id: str):
+            """Playable tracks for an album (its tracklist) or a song (just itself): 30-second
+            preview URLs and Apple Music links. The audio itself streams straight from Apple."""
+            return await self._tracks(item_id)
 
         @api.get("/items/{item_id}")
         async def get_item(item_id: str):
