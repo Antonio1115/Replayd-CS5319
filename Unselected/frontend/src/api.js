@@ -54,6 +54,9 @@ export const api = {
   search: (term, type = "all") => request(`/catalog/search?term=${enc(term)}&type=${enc(type)}`),
   getItem: (itemId) => request(`/catalog/items/${enc(itemId)}`),
   featured: (limit = 12) => request(`/catalog/featured?limit=${limit}`),
+  home: (type = "all") => request(`/catalog/home?type=${enc(type)}`),
+  genres: () => request("/catalog/genres"),
+  genre: (slug) => request(`/catalog/genres/${enc(slug)}`),
 
   submitReview: (review) => request("/reviews", { method: "POST", body: review }),
   recentReviews: () => request("/reviews/recent"),
@@ -65,6 +68,8 @@ export const api = {
   listProfiles: (q = "") => request(`/profiles?q=${enc(q)}`),
   getProfile: (username) => request(`/profiles/${enc(username)}`),
   updateProfile: (update) => request("/profiles/me", { method: "PUT", body: update }),
+  uploadAvatar: (image) => request("/profiles/me/avatar", { method: "PUT", body: { image } }),
+  deleteAvatar: () => request("/profiles/me/avatar", { method: "DELETE" }),
   follow: (username) => request(`/profiles/${enc(username)}/follow`, { method: "POST" }),
   unfollow: (username) => request(`/profiles/${enc(username)}/follow`, { method: "DELETE" }),
 

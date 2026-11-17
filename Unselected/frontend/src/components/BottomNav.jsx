@@ -1,17 +1,29 @@
 import { NavLink } from "react-router-dom";
 import { House, Search, User, Zap } from "lucide-react";
+import { useAuth } from "@/auth.jsx";
 import { cn } from "@/lib/utils";
 
-const items = [
+export const navItems = [
   { to: "/", label: "Home", Icon: House, end: true },
   { to: "/search", label: "Search", Icon: Search },
   { to: "/profile", label: "Profile", Icon: User },
-  { to: "/events", label: "Events", Icon: Zap },
+  { to: "/events", label: "Events", Icon: Zap, adminOnly: true },
 ];
 
+/** Nav links the current user may see. Events is only for the admin account. */
+export function useNavItems() {
+  const { canSeeEvents } = useAuth();
+  return navItems.filter((item) => !item.adminOnly || canSeeEvents);
+}
+
+/** Tab bar for phones. On wider screens the same links are in the top bar. */
 export default function BottomNav() {
+  const items = useNavItems();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 mx-auto grid max-w-2xl grid-cols-4 border-t bg-card/95 backdrop-blur">
+    <nav
+      className="fixed inset-x-0 bottom-0 z-20 grid border-t bg-card/95 backdrop-blur md:hidden"
+      style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+    >
       {items.map(({ to, label, Icon, end }) => (
         <NavLink
           key={to}

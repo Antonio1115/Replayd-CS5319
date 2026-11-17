@@ -27,8 +27,11 @@ def wait_for(predicate, timeout=5.0):
 
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(db_path=tmp_path / "test.db", secret="test-secret", event_delay_ms=0, preload_charts=False)
+    app = create_app(
+        db_path=tmp_path / "test.db", secret="test-secret", event_delay_ms=0, preload_charts=False
+    )
     with TestClient(app) as test_client:
+        test_client.app_db_path = tmp_path / "test.db"
         yield test_client
 
 
@@ -39,9 +42,15 @@ def register(client, username):
     return {"Authorization": f"Bearer {response.json()['token']}"}
 
 
+def admin(client):
+    token = client.post("/api/auth/login", json={"username": "replayd_admin", "password": "replayd_admin"}).json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
 def all_events_settled(client):
-    events = client.get("/api/events", params={"limit": 200}).json()
-    subscriptions = client.get("/api/events/subscriptions").json()
+    headers = admin(client)
+    events = client.get("/api/events", params={"limit": 200}, headers=headers).json()
+    subscriptions = client.get("/api/events/subscriptions", headers=headers).json()
     return all(
         {d["subscriber"] for d in e["deliveries"] if d["status"] == "delivered"} >= set(subscriptions.get(e["type"], []))
         for e in events
@@ -73,7 +82,7 @@ def test_review_submission_fans_out_through_events(client):
     assert profile["review_count"] == 1
     assert profile["last_active_at"] is not None
 
-    event_types = {e["type"] for e in client.get("/api/events").json()}
+    event_types = {e["type"] for e in client.get("/api/events", headers=admin(client)).json()}
     assert {"UserRegistered", "UserFollowed", "ReviewSubmitted", "ActivityCreated"} <= event_types
 
 

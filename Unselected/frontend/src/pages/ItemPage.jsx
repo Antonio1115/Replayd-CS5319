@@ -20,7 +20,7 @@ import { EmptyState, ErrorAlert } from "@/components/PageStates.jsx";
 const SYNC_MESSAGES = {
   pending: { Icon: Loader2, text: "Review saved. Waiting for the Catalog Service to process ReviewSubmitted…" },
   done: { Icon: CircleCheck, text: "Catalog stats updated by the ReviewSubmitted event." },
-  slow: { Icon: Clock, text: "Review saved. Stats are still catching up. Check the Events page." },
+  slow: { Icon: Clock, text: "Review saved. Stats are still catching up. Refresh in a moment." },
 };
 
 function ItemSkeleton() {
@@ -184,6 +184,8 @@ export default function ItemPage() {
 
       {item && (
         <>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+          <div className="grid gap-4">
           <Card>
             <CardContent className="flex gap-4">
               <AlbumArt src={item.artwork_url} alt={item.title} size="lg" className="shadow-md" />
@@ -271,13 +273,18 @@ export default function ItemPage() {
               </CardContent>
             </Card>
           )}
+          </div>
 
-          <h2 className="mt-2 text-lg font-semibold">User Reviews</h2>
-          {reviews.length === 0 && <EmptyState icon={MessageSquare}>No reviews yet.</EmptyState>}
-          <div className="grid gap-3">
+          <div className="grid content-start gap-3">
+            <h2 className="mt-2 text-lg font-semibold lg:mt-0">
+              User Reviews
+              {reviews.length > 0 && <span className="ml-2 text-sm font-normal text-muted-foreground">{reviews.length}</span>}
+            </h2>
+            {reviews.length === 0 && <EmptyState icon={MessageSquare}>No reviews yet. Be the first!</EmptyState>}
             {reviews.map((review) => (
               <ReviewCard key={review.id} review={review} showItem={false} />
             ))}
+          </div>
           </div>
 
           <div className="mt-2">

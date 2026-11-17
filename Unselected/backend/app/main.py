@@ -86,7 +86,7 @@ def create_app(
 
     for service in services:
         app.include_router(service.routes())
-    app.include_router(build_monitor_routes(router))
+    app.include_router(build_monitor_routes(router, auth))
 
     @app.get("/api/health", tags=["health"])
     async def health():

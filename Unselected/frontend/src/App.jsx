@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { RequireAuth, useAuth } from "@/auth.jsx";
+import { RequireAdmin, RequireAuth, useAuth } from "@/auth.jsx";
 import TopBar from "@/components/TopBar.jsx";
 import BottomNav from "@/components/BottomNav.jsx";
 import LoginPage from "@/pages/LoginPage.jsx";
@@ -9,6 +9,7 @@ import ItemPage from "@/pages/ItemPage.jsx";
 import ProfilePage from "@/pages/ProfilePage.jsx";
 import EditProfilePage from "@/pages/EditProfilePage.jsx";
 import EventsPage from "@/pages/EventsPage.jsx";
+import GenrePage from "@/pages/GenrePage.jsx";
 
 function MyProfile() {
   const { user, loading } = useAuth();
@@ -21,14 +22,19 @@ export default function App() {
   const bare = pathname === "/login";
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-2xl flex-col">
+    <div className="flex min-h-screen flex-col">
       {!bare && <TopBar />}
-      <main className={bare ? "flex-1 p-4" : "flex-1 px-4 pt-4 pb-24"}>
+      <main
+        className={
+          bare ? "flex-1 p-4" : "mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-24 sm:px-6 md:pt-6 md:pb-12"
+        }
+      >
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/item/:itemId" element={<ItemPage />} />
+          <Route path="/genre/:slug" element={<GenrePage />} />
           <Route path="/u/:username" element={<ProfilePage />} />
           <Route path="/profile" element={<MyProfile />} />
           <Route
@@ -39,7 +45,14 @@ export default function App() {
               </RequireAuth>
             }
           />
-          <Route path="/events" element={<EventsPage />} />
+          <Route
+            path="/events"
+            element={
+              <RequireAdmin>
+                <EventsPage />
+              </RequireAdmin>
+            }
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

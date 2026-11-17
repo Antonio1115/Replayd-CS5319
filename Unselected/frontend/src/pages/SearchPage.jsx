@@ -4,9 +4,10 @@ import { ChevronRight, SearchX, Disc3 } from "lucide-react";
 import { api } from "@/api.js";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import AlbumArt from "@/components/AlbumArt.jsx";
-import ItemShelf from "@/components/ItemShelf.jsx";
+import { Skeleton } from "@/components/ui/skeleton";
+import FilterChips from "@/components/FilterChips.jsx";
+import GenreTile from "@/components/GenreTile.jsx";
 import SearchBar from "@/components/SearchBar.jsx";
 import { Stars } from "@/components/Stars.jsx";
 import UserAvatar from "@/components/UserAvatar.jsx";
@@ -22,7 +23,7 @@ const TYPES = [
 function ResultLink({ to, children }) {
   return (
     <Link to={to} className="group block rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-      <Card size="sm" className="transition-shadow group-hover:ring-primary/40">
+      <Card size="sm" className="h-full transition-shadow group-hover:ring-primary/40">
         <CardContent className="flex items-center gap-3">
           {children}
           <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
@@ -32,25 +33,20 @@ function ResultLink({ to, children }) {
   );
 }
 
-function BrowseShelves({ featured, type }) {
-  const list = (name) => (featured ? featured[name] ?? [] : null);
-  const shelves = [
-    { type: "album", title: "Trending Albums", description: "Most played on Apple Music", items: list("trending_albums"), ranked: true },
-    { type: "song", title: "Trending Songs", description: "Most played on Apple Music", items: list("trending_songs"), ranked: true },
-    { type: "album", title: "Classic Albums", description: "Records everyone should rate once", items: list("classic_albums") },
-    { type: "song", title: "Classic Songs", items: list("classic_songs") },
-  ].filter((s) => type === "all" || s.type === type);
-
-  const nothing = featured && shelves.every((s) => !s.items?.length);
-  if (nothing) {
+/** Shown before you search: colorful genre tiles, like Spotify's "Browse all". */
+function BrowseGenres({ genres }) {
+  if (genres && genres.length === 0) {
     return <EmptyState icon={Disc3}>Search the iTunes catalog for an album or song to rate.</EmptyState>;
   }
   return (
-    <div className="grid gap-5">
-      {shelves.map((s) => (
-        <ItemShelf key={s.title} {...s} />
-      ))}
-    </div>
+    <section className="grid gap-3" aria-label="Browse all">
+      <h2 className="text-lg font-bold tracking-tight">Browse all</h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {genres === null
+          ? Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="aspect-[16/10] rounded-lg" />)
+          : genres.map((genre) => <GenreTile key={genre.slug} genre={genre} />)}
+      </div>
+    </section>
   );
 }
 
@@ -60,12 +56,12 @@ export default function SearchPage() {
   const type = params.get("type") || "all";
   const [results, setResults] = useState(null);
   const [error, setError] = useState("");
-  const [featured, setFeatured] = useState(null);
+  const [genres, setGenres] = useState(null);
   const browsing = !q && type !== "users";
 
   useEffect(() => {
-    if (browsing && featured === null) api.featured(20).then(setFeatured).catch(() => setFeatured({}));
-  }, [browsing, featured]);
+    if (browsing && genres === null) api.genres().then(setGenres).catch(() => setGenres([]));
+  }, [browsing, genres]);
 
   useEffect(() => {
     if (!q && type !== "users") {
@@ -88,37 +84,20 @@ export default function SearchPage() {
   return (
     <div className="grid gap-4">
       <SearchBar key={q} initial={q} onSearch={(term) => update({ q: term })} />
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        value={type}
-        onValueChange={(value) => value && update({ type: value })}
-        aria-label="Result type"
-      >
-        {TYPES.map((t) => (
-          <ToggleGroupItem
-            key={t.value}
-            value={t.value}
-            className="px-3 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-          >
-            {t.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      <FilterChips options={TYPES} value={type} onChange={(value) => update({ type: value })} label="Result type" />
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
       {results === undefined && <ListSkeleton rows={4} />}
-      {browsing && <BrowseShelves featured={featured} type={type} />}
+      {browsing && <BrowseGenres genres={genres} />}
       {Array.isArray(results) && results.length === 0 && (
         <EmptyState icon={SearchX}>No results{q && <> for “{q}”</>}.</EmptyState>
       )}
 
-      <div className="grid gap-3">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {type === "users"
           ? results?.map((p) => (
               <ResultLink key={p.user_id} to={`/u/${p.username}`}>
-                <UserAvatar name={p.username} />
+                <UserAvatar name={p.username} src={p.avatar_url} />
                 <div className="grid min-w-0 gap-0.5">
                   <span className="truncate font-semibold">{p.display_name || p.username}</span>
                   <span className="truncate text-xs text-muted-foreground">

@@ -8,6 +8,19 @@ from app.events.router import Handler
 from app.security import AuthGuard
 
 
+def save_author(db: Database, table: str, event: Event) -> None:
+    """Keep a service's local copy of an author's profile picture, from a ProfileUpdated event.
+    The event timestamp guards against an older event (e.g. a retry) overwriting a newer one."""
+    p = event.payload
+    with db.connect() as conn:
+        conn.execute(
+            f"INSERT INTO {table} (user_id, avatar_url, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET avatar_url = excluded.avatar_url, updated_at = excluded.updated_at "
+            f"WHERE excluded.updated_at >= {table}.updated_at",
+            (p["user_id"], p["avatar_url"], event.timestamp),
+        )
+
+
 class Service:
     """Base for application services. A service owns its own tables and talks
     to other services only by emitting and subscribing to events."""

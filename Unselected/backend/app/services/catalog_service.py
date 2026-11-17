@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from app.events import Event, EventType, utc_now
 from app.services.base import Service
+from app.services.genres import GENRES, GENRES_BY_SLUG, Genre
 from app.services.itunes_client import ITunesClient, normalize
 
 log = logging.getLogger("replayd.catalog")
@@ -18,6 +19,7 @@ ITEM_COLUMNS = (
 SEARCH_ENTITIES = {"album": ["album"], "song": ["song"], "all": ["album", "song"]}
 FEATURED_LISTS = ("classic_albums", "classic_songs", "trending_albums", "trending_songs")
 CHART_SIZE = 20
+GENRE_CHART_SIZE = 16
 CHART_ATTEMPTS = 3  # Apple's chart feed occasionally returns 502/504
 
 
@@ -76,26 +78,80 @@ class CatalogService(Service):
         self._replace_featured("classic_songs", [i for i in items if i["item_type"] == "song"])
         log.info("Preloaded %d catalog items from %s", len(items), self.seed_path.name)
 
+    async def _refresh_list(self, list_name: str, fetch) -> None:
+        """Fetch a chart with retries and store it. A failure keeps the previous list."""
+        for attempt in range(CHART_ATTEMPTS):
+            try:
+                items = await fetch()
+            except (httpx.HTTPError, ValueError) as exc:
+                log.warning(
+                    "%s attempt %d/%d failed: %s %s", list_name, attempt + 1, CHART_ATTEMPTS, type(exc).__name__, exc
+                )
+                if attempt + 1 < CHART_ATTEMPTS:
+                    await asyncio.sleep(2 ** attempt)
+                continue
+            if items:
+                self._replace_featured(list_name, items)
+                log.info("Preloaded %d items into %s", len(items), list_name)
+            return
+
     async def on_startup(self) -> None:
-        """Refresh the trending lists from Apple's charts. Failures keep the previous lists."""
+        """Refresh trending and per-genre lists from Apple's charts, in the background."""
         if not self.preload_charts:
             return
         for kind in ("album", "song"):
-            items = None
-            for attempt in range(CHART_ATTEMPTS):
-                try:
-                    items = await self.itunes.top_chart(kind, CHART_SIZE)
-                    break
-                except (httpx.HTTPError, ValueError) as exc:
-                    log.warning(
-                        "Top %ss chart attempt %d/%d failed: %s %s",
-                        kind, attempt + 1, CHART_ATTEMPTS, type(exc).__name__, exc,
-                    )
-                    if attempt + 1 < CHART_ATTEMPTS:
-                        await asyncio.sleep(2 ** attempt)
+            await self._refresh_list(f"trending_{kind}s", lambda kind=kind: self.itunes.top_chart(kind, CHART_SIZE))
+        for genre in GENRES:
+            for kind in ("album", "song"):
+                await self._refresh_list(
+                    self._genre_list(genre, kind),
+                    lambda genre=genre, kind=kind: self.itunes.genre_chart(kind, genre.itunes_id, GENRE_CHART_SIZE),
+                )
+
+    @staticmethod
+    def _genre_list(genre: Genre, kind: str) -> str:
+        return f"genre_{genre.slug}_{kind}s"
+
+    def _genre_items(self, genre: Genre, kind: str, limit: int) -> list[dict]:
+        """A genre's chart, or, if the chart was never loaded, matching items already in the catalog."""
+        items = self._featured(self._genre_list(genre, kind), limit)
+        if items:
+            return items
+        placeholders = ",".join("?" * len(genre.matches))
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT {ITEM_COLUMNS} FROM catalog_items WHERE item_type = ? AND genre IN ({placeholders}) "
+                "ORDER BY review_count DESC, updated_at DESC LIMIT ?",
+                (kind, *genre.matches, limit),
+            ).fetchall()
+        return [self._serialize(r) for r in rows]
+
+    def _home_sections(self, kind: str, limit: int) -> list[dict]:
+        """The Home page as an ordered list of shelves, decided here rather than in the frontend
+        (the way Spotify's Home is assembled on the server)."""
+        kinds = ["album", "song"] if kind == "all" else [kind]
+        sections: list[dict] = []
+
+        def add(section_id, title, subtitle, items, *, ranked=False, link=None):
+            items = [i for i in items if i["item_type"] in kinds]
             if items:
-                self._replace_featured(f"trending_{kind}s", items)
-                log.info("Preloaded %d trending %ss", len(items), kind)
+                sections.append(
+                    {"id": section_id, "title": title, "subtitle": subtitle, "items": items, "ranked": ranked, "link": link}
+                )
+
+        for k in kinds:
+            add(f"trending_{k}s", f"Trending {k.title()}s", "Most played on Apple Music this week",
+                self._featured(f"trending_{k}s", limit), ranked=True)
+        add("top_rated", "Top Rated on Replayd", "Highest average rating from our community", self._top_rated(limit))
+        # Genre shelves show albums on the "All" view and songs on the "Songs" view.
+        genre_kind = "song" if kind == "song" else "album"
+        for genre in GENRES:
+            add(f"genre_{genre.slug}", genre.name, f"Top {genre_kind}s right now",
+                self._genre_items(genre, genre_kind, limit), link=f"/genre/{genre.slug}")
+        for k in kinds:
+            add(f"classic_{k}s", f"Classic {k.title()}s", "All-time favorites to get you started",
+                self._featured(f"classic_{k}s", limit))
+        return sections
 
     def _featured(self, list_name: str, limit: int) -> list[dict]:
         with self.db.connect() as conn:
@@ -216,6 +272,33 @@ class CatalogService(Service):
             lists = {name: self._featured(name, limit) for name in FEATURED_LISTS}
             lists["top_rated"] = self._top_rated(limit)
             return lists
+
+        @api.get("/home")
+        async def home(
+            kind: str = Query("all", alias="type", pattern="^(all|album|song)$"),
+            limit: int = Query(12, ge=1, le=CHART_SIZE),
+        ):
+            return {"sections": self._home_sections(kind, limit)}
+
+        @api.get("/genres")
+        async def genres():
+            # Each genre carries the artwork of its current #1 album, for the Browse tiles.
+            result = []
+            for g in GENRES:
+                top = self._genre_items(g, "album", 1)
+                result.append({**g.public(), "cover_url": top[0]["artwork_url"] if top else None})
+            return result
+
+        @api.get("/genres/{slug}")
+        async def genre(slug: str, limit: int = Query(GENRE_CHART_SIZE, ge=1, le=50)):
+            genre = GENRES_BY_SLUG.get(slug)
+            if genre is None:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "Genre not found")
+            return {
+                "genre": genre.public(),
+                "albums": self._genre_items(genre, "album", limit),
+                "songs": self._genre_items(genre, "song", limit),
+            }
 
         @api.get("/items/{item_id}")
         async def get_item(item_id: str):

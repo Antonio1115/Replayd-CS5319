@@ -82,6 +82,7 @@ export default function EventsPage() {
       </div>
       {error && <ErrorAlert>{error}</ErrorAlert>}
 
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
       <Card>
         <CardHeader>
           <CardTitle>Subscriptions</CardTitle>
@@ -154,12 +155,13 @@ export default function EventsPage() {
           </Table>
         </CardContent>
       </Card>
+      </div>
 
       <h2 className="mt-2 text-lg font-semibold">Recent Events</h2>
       {events.length === 0 && (
         <EmptyState icon={Radio}>No events yet. Register, follow someone, or post a review.</EmptyState>
       )}
-      <div className="grid gap-3">
+      <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
         {events.map((event) => (
           <Card key={event.event_id} size="sm">
             <CardContent className="grid gap-2">

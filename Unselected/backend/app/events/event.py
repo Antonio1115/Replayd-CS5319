@@ -14,6 +14,7 @@ class EventType:
     USER_FOLLOWED = "UserFollowed"
     USER_UNFOLLOWED = "UserUnfollowed"
     ACTIVITY_CREATED = "ActivityCreated"
+    PROFILE_UPDATED = "ProfileUpdated"
 
 
 @dataclass(frozen=True)

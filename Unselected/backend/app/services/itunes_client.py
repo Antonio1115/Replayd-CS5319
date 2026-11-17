@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 import httpx
@@ -54,6 +55,27 @@ def normalize_chart(result: dict[str, Any], kind: str) -> dict[str, Any] | None:
     }
 
 
+def normalize_genre_chart(entry: dict[str, Any], kind: str) -> dict[str, Any] | None:
+    """Map an entry of the per-genre iTunes chart feed (an older feed format) onto a catalog item."""
+    label = lambda key: (entry.get(key) or {}).get("label")  # noqa: E731
+    item_id = ((entry.get("id") or {}).get("attributes") or {}).get("im:id")
+    if not item_id or kind not in ("album", "song"):
+        return None
+    images = entry.get("im:image") or []
+    artwork = re.sub(r"/\d+x\d+bb\.(png|jpg)$", "/600x600bb.jpg", images[-1]["label"]) if images else None
+    collection = entry.get("im:collection") or {}
+    return {
+        "item_id": f"{kind}-{item_id}",
+        "item_type": kind,
+        "title": label("im:name") or "",
+        "artist": label("im:artist") or "",
+        "album_title": (collection.get("im:name") or {}).get("label") if kind == "song" else None,
+        "artwork_url": artwork,
+        "release_date": label("im:releaseDate"),
+        "genre": ((entry.get("category") or {}).get("attributes") or {}).get("label"),
+    }
+
+
 class ITunesClient:
     def __init__(
         self, base_url: str = ITUNES_BASE_URL, charts_url: str = CHARTS_BASE_URL, timeout: float = 8.0
@@ -86,6 +108,16 @@ class ITunesClient:
         response.raise_for_status()
         results = response.json().get("feed", {}).get("results", [])
         return [item for item in (normalize_chart(r, kind) for r in results) if item]
+
+    async def genre_chart(self, kind: str, genre_id: int, limit: int = 12) -> list[dict[str, Any]]:
+        """Current top albums or songs in one genre (US iTunes Store), already normalized."""
+        feed = "topalbums" if kind == "album" else "topsongs"
+        response = await self._http().get(f"/us/rss/{feed}/limit={limit}/genre={genre_id}/json")
+        response.raise_for_status()
+        entries = response.json().get("feed", {}).get("entry", [])
+        if isinstance(entries, dict):  # the feed returns a bare object when there is one entry
+            entries = [entries]
+        return [item for item in (normalize_genre_chart(e, kind) for e in entries) if item]
 
     async def close(self) -> None:
         if self._client is not None:

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.events import Event, EventType
 from app.security import CurrentUser
-from app.services.base import Service
+from app.services.base import Service, save_author
 
 BACKFILL_LIMIT = 20
 
@@ -43,6 +43,11 @@ class FeedService(Service):
                 PRIMARY KEY (owner_id, review_id)
             );
             CREATE INDEX IF NOT EXISTS idx_feed_items_owner ON feed_items (owner_id, created_at);
+            CREATE TABLE IF NOT EXISTS feed_authors (
+                user_id    INTEGER PRIMARY KEY,
+                avatar_url TEXT,
+                updated_at TEXT NOT NULL
+            );
             """
         )
 
@@ -50,6 +55,10 @@ class FeedService(Service):
         self.subscribe(EventType.REVIEW_SUBMITTED, self._on_review_submitted)
         self.subscribe(EventType.USER_FOLLOWED, self._on_user_followed)
         self.subscribe(EventType.USER_UNFOLLOWED, self._on_user_unfollowed)
+        self.subscribe(EventType.PROFILE_UPDATED, self._on_profile_updated)
+
+    async def _on_profile_updated(self, event: Event) -> None:
+        save_author(self.db, "feed_authors", event)
 
     async def _on_review_submitted(self, event: Event) -> None:
         p = event.payload
@@ -117,8 +126,9 @@ class FeedService(Service):
             with self.db.connect() as conn:
                 rows = conn.execute(
                     "SELECT a.review_id AS id, a.author_id AS user_id, a.username, a.item_id, a.item_type, a.title, "
-                    "a.artist, a.artwork_url, a.rating, a.body, a.created_at "
+                    "a.artist, a.artwork_url, a.rating, a.body, a.created_at, u.avatar_url "
                     "FROM feed_items f JOIN feed_author_activity a ON a.review_id = f.review_id "
+                    "LEFT JOIN feed_authors u ON u.user_id = a.author_id "
                     "WHERE f.owner_id = ? ORDER BY f.created_at DESC LIMIT ?",
                     (user.id, limit),
                 ).fetchall()

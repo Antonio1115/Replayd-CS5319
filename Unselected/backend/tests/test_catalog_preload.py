@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app import config
 from app.services import catalog_service
 from app.main import create_app
-from app.services.itunes_client import ITunesClient, normalize_chart
+from app.services.itunes_client import ITunesClient, normalize_chart, normalize_genre_chart
 from tests.test_event_flow import register, wait_for
 
 
@@ -23,6 +23,22 @@ class FakeCharts(ITunesClient):
         return [
             normalize_chart(
                 {"id": "900", "name": f"Hot {kind}", "artistName": "Someone", "genres": [{"name": "Pop"}]}, kind
+            )
+        ]
+
+    async def genre_chart(self, kind, genre_id, limit=12):
+        if self.fail:
+            raise httpx.ConnectError("offline")
+        return [
+            normalize_genre_chart(
+                {
+                    "id": {"attributes": {"im:id": f"7{genre_id}"}},
+                    "im:name": {"label": f"Genre {genre_id} {kind}"},
+                    "im:artist": {"label": "Band"},
+                    "im:image": [{"label": "https://img.example/a/170x170bb.png"}],
+                    "category": {"attributes": {"label": "Rock"}},
+                },
+                kind,
             )
         ]
 
@@ -58,3 +74,40 @@ def test_trending_charts_and_top_rated(tmp_path):
         client.post("/api/reviews", json={**album, "rating": 5}, headers=alice)
         top = wait_for(lambda: client.get("/api/catalog/featured").json()["top_rated"])
         assert top[0]["item_id"] == album["item_id"] and top[0]["avg_rating"] == 5.0
+
+
+def test_home_sections_and_genres(tmp_path):
+    app = create_app(db_path=tmp_path / "t.db", secret="s", event_delay_ms=0, itunes=FakeCharts(), preload_charts=True)
+    with TestClient(app) as client:
+        # Genre charts load after the trending ones, in the background.
+        wait_for(lambda: any(s["id"] == "genre_kpop" for s in client.get("/api/catalog/home").json()["sections"]))
+        sections = client.get("/api/catalog/home").json()["sections"]
+        ids = [s["id"] for s in sections]
+        assert ids[:2] == ["trending_albums", "trending_songs"]
+        assert ids[-2:] == ["classic_albums", "classic_songs"]
+        rock = next(s for s in sections if s["id"] == "genre_rock")
+        assert rock["link"] == "/genre/rock"
+        assert rock["items"][0]["item_id"] == "album-721"
+        assert rock["items"][0]["artwork_url"] == "https://img.example/a/600x600bb.jpg"
+
+        songs_only = client.get("/api/catalog/home", params={"type": "song"}).json()["sections"]
+        assert all(i["item_type"] == "song" for s in songs_only for i in s["items"])
+        assert "trending_albums" not in [s["id"] for s in songs_only]
+
+        genres = client.get("/api/catalog/genres").json()
+        rock_tile = next(g for g in genres if g["slug"] == "rock")
+        assert rock_tile == {"slug": "rock", "name": "Rock", "itunes_id": 21, "hue": 15,
+                             "cover_url": "https://img.example/a/600x600bb.jpg"}
+        page = client.get("/api/catalog/genres/rock").json()
+        assert page["albums"][0]["title"] == "Genre 21 album"
+        assert page["songs"][0]["item_type"] == "song"
+        assert client.get("/api/catalog/genres/polka").status_code == 404
+
+
+def test_genre_shelf_falls_back_to_local_catalog(tmp_path, monkeypatch):
+    monkeypatch.setattr(catalog_service, "CHART_ATTEMPTS", 1)
+    app = create_app(db_path=tmp_path / "t.db", secret="s", event_delay_ms=0, itunes=FakeCharts(fail=True), preload_charts=True)
+    with TestClient(app) as client:
+        # No charts, but the bundled classics include rock albums, so the Rock shelf still has items.
+        rock = client.get("/api/catalog/genres/rock").json()["albums"]
+        assert rock and all(a["genre"] in ("Rock", "Hard Rock", "Classic Rock") for a in rock)

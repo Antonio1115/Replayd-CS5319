@@ -3,11 +3,16 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 
-from app.events import EventType, utc_now
+from app.events import Event, EventType, utc_now
 from app.security import CurrentUser
-from app.services.base import Service
+from app.services.base import Service, save_author
 
 REVIEW_COLUMNS = "id, user_id, username, item_id, item_type, title, artist, artwork_url, rating, body, created_at"
+# Reviews joined with this service's own copy of each author's profile picture.
+REVIEW_SELECT = (
+    "SELECT " + ", ".join("r." + c.strip() for c in REVIEW_COLUMNS.split(",")) + ", a.avatar_url "
+    "FROM reviews r LEFT JOIN review_authors a ON a.user_id = r.user_id"
+)
 
 
 class ReviewIn(BaseModel):
@@ -42,8 +47,19 @@ class ReviewService(Service):
             );
             CREATE INDEX IF NOT EXISTS idx_reviews_item ON reviews (item_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_reviews_user ON reviews (username, created_at);
+            CREATE TABLE IF NOT EXISTS review_authors (
+                user_id    INTEGER PRIMARY KEY,
+                avatar_url TEXT,
+                updated_at TEXT NOT NULL
+            );
             """
         )
+
+    def register_subscriptions(self) -> None:
+        self.subscribe(EventType.PROFILE_UPDATED, self._on_profile_updated)
+
+    async def _on_profile_updated(self, event: Event) -> None:
+        save_author(self.db, "review_authors", event)
 
     def _query(self, sql: str, params: tuple) -> list[dict]:
         with self.db.connect() as conn:
@@ -64,7 +80,7 @@ class ReviewService(Service):
                      review.artwork_url, review.rating, body, created_at),
                 )
                 review_id = cur.lastrowid
-                saved = dict(conn.execute(f"SELECT {REVIEW_COLUMNS} FROM reviews WHERE id = ?", (review_id,)).fetchone())
+                saved = dict(conn.execute(f"{REVIEW_SELECT} WHERE r.id = ?", (review_id,)).fetchone())
 
             # Respond as soon as the review is saved; catalog stats, profile counts and
             # follower feeds are updated asynchronously by the services that subscribe.
@@ -89,18 +105,18 @@ class ReviewService(Service):
 
         @api.get("/recent")
         async def recent_reviews(limit: int = Query(30, ge=1, le=100)):
-            return self._query(f"SELECT {REVIEW_COLUMNS} FROM reviews ORDER BY created_at DESC LIMIT ?", (limit,))
+            return self._query(f"{REVIEW_SELECT} ORDER BY r.created_at DESC LIMIT ?", (limit,))
 
         @api.get("/item/{item_id}")
         async def item_reviews(item_id: str):
             return self._query(
-                f"SELECT {REVIEW_COLUMNS} FROM reviews WHERE item_id = ? ORDER BY created_at DESC", (item_id,)
+                f"{REVIEW_SELECT} WHERE r.item_id = ? ORDER BY r.created_at DESC", (item_id,)
             )
 
         @api.get("/user/{username}")
         async def user_reviews(username: str):
             return self._query(
-                f"SELECT {REVIEW_COLUMNS} FROM reviews WHERE username = ? COLLATE NOCASE ORDER BY created_at DESC",
+                f"{REVIEW_SELECT} WHERE r.username = ? COLLATE NOCASE ORDER BY r.created_at DESC",
                 (username,),
             )
 

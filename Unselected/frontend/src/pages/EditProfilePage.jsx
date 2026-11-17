@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Loader2, X } from "lucide-react";
+import { Camera, Loader2, Trash2, X } from "lucide-react";
 import { api } from "@/api.js";
 import { useAuth } from "@/auth.jsx";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,102 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import AlbumArt from "@/components/AlbumArt.jsx";
+import UserAvatar from "@/components/UserAvatar.jsx";
 import { ErrorAlert, ListSkeleton } from "@/components/PageStates.jsx";
+
+const MAX_INPUT_BYTES = 15 * 1024 * 1024;
+const AVATAR_SIZE = 256;
+
+/** Center-crop an image file to a square and shrink it, so uploads stay small. */
+async function toSquareJpeg(file) {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = AVATAR_SIZE;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; // transparent PNGs would otherwise turn black as JPEG
+  ctx.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
+  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
+  bitmap.close?.();
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+function AvatarEditor() {
+  const { user, avatarUrl, setAvatarUrl } = useAuth();
+  const input = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function choose(event) {
+    const file = event.target.files?.[0];
+    event.target.value = ""; // allow picking the same file again
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return setError("Choose an image file.");
+    if (file.size > MAX_INPUT_BYTES) return setError("That image is too large (max 15 MB).");
+    setBusy(true);
+    setError("");
+    try {
+      const { avatar_url } = await api.uploadAvatar(await toSquareJpeg(file));
+      setAvatarUrl(avatar_url);
+    } catch (err) {
+      setError(err.message || "Could not read that image.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    setError("");
+    try {
+      await api.deleteAvatar();
+      setAvatarUrl(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Profile Picture</CardTitle>
+        <CardDescription>Saved as soon as you pick one. It's cropped to a square.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            className="group relative rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            onClick={() => input.current?.click()}
+            disabled={busy}
+            aria-label="Change profile picture"
+          >
+            <UserAvatar name={user.username} src={avatarUrl} size="lg" />
+            <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+              {busy ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-6" />}
+            </span>
+          </button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" onClick={() => input.current?.click()} disabled={busy}>
+              {busy ? <Loader2 data-icon="inline-start" className="animate-spin" /> : <Camera data-icon="inline-start" />}
+              {avatarUrl ? "Change Photo" : "Upload Photo"}
+            </Button>
+            {avatarUrl && (
+              <Button type="button" variant="ghost" onClick={remove} disabled={busy}>
+                <Trash2 data-icon="inline-start" />
+                Remove
+              </Button>
+            )}
+          </div>
+          <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/*" className="hidden" onChange={choose} />
+        </div>
+        {error && <ErrorAlert>{error}</ErrorAlert>}
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function EditProfilePage() {
   const { user } = useAuth();
@@ -38,11 +133,17 @@ export default function EditProfilePage() {
     }
   }
 
-  if (!form) return error ? <ErrorAlert>{error}</ErrorAlert> : <ListSkeleton rows={2} />;
+  if (!form) {
+    return (
+      <div className="mx-auto w-full max-w-2xl">{error ? <ErrorAlert>{error}</ErrorAlert> : <ListSkeleton rows={2} />}</div>
+    );
+  }
 
   return (
-    <form className="grid gap-4" onSubmit={save}>
+    <form className="mx-auto grid w-full max-w-2xl gap-4" onSubmit={save}>
       <h1 className="text-xl font-bold">Edit Profile</h1>
+
+      <AvatarEditor />
 
       <Card>
         <CardContent className="grid gap-4">

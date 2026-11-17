@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { MessageSquare, Music, Pencil, Plus, UserCheck, UserPlus } from "lucide-react";
+import { Camera, MessageSquare, Music, Pencil, Plus, UserCheck, UserPlus } from "lucide-react";
 import { api, sleep } from "@/api.js";
 import { useAuth } from "@/auth.jsx";
 import { Button } from "@/components/ui/button";
@@ -92,11 +92,20 @@ export default function ProfilePage() {
   const whose = profile.is_me ? "My" : "Their";
 
   return (
-    <div className="grid gap-4">
-      <Card>
+    <div className="grid gap-4 lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+      <Card className="lg:sticky lg:top-20">
         <CardContent className="grid gap-4">
           <div className="flex items-center gap-4">
-            <UserAvatar name={profile.username} size="lg" />
+            {profile.is_me ? (
+              <Link to="/settings" className="group relative shrink-0 rounded-full" aria-label="Change profile picture">
+                <UserAvatar name={profile.username} src={profile.avatar_url} size="lg" />
+                <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera className="size-5" />
+                </span>
+              </Link>
+            ) : (
+              <UserAvatar name={profile.username} src={profile.avatar_url} size="lg" />
+            )}
             <div className="grid min-w-0 gap-0.5">
               <h1 className="truncate text-xl font-bold">{profile.display_name || profile.username}</h1>
               <p className="text-sm text-muted-foreground">@{profile.username}</p>
@@ -134,7 +143,8 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
-      <h2 className="mt-2 text-lg font-semibold">{whose} Top 4 Albums</h2>
+      <div className="grid content-start gap-4">
+      <h2 className="mt-2 text-lg font-semibold lg:mt-0">{whose} Top 4 Albums</h2>
       <div className="grid grid-cols-4 gap-2 sm:gap-3">
         {[0, 1, 2, 3].map((i) => {
           const album = profile.favorite_albums[i];
@@ -173,10 +183,11 @@ export default function ProfilePage() {
 
       <h2 className="mt-2 text-lg font-semibold">{whose} Ratings &amp; Reviews</h2>
       {reviews.length === 0 && <EmptyState icon={MessageSquare}>No reviews yet.</EmptyState>}
-      <div className="grid gap-3">
+      <div className="grid gap-3 xl:grid-cols-2">
         {reviews.map((review) => (
           <ReviewCard key={review.id} review={review} showUser={false} />
         ))}
+      </div>
       </div>
     </div>
   );

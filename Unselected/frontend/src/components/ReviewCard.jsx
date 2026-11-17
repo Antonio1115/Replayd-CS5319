@@ -7,7 +7,7 @@ import UserAvatar from "@/components/UserAvatar.jsx";
 
 export default function ReviewCard({ review, showItem = true, showUser = true }) {
   return (
-    <Card size="sm">
+    <Card size="sm" className="h-full">
       <CardContent className="flex gap-3">
         {showItem ? (
           <Link to={`/item/${review.item_id}`} className="shrink-0">
@@ -16,15 +16,16 @@ export default function ReviewCard({ review, showItem = true, showUser = true })
         ) : (
           showUser && (
             <Link to={`/u/${review.username}`} className="shrink-0">
-              <UserAvatar name={review.username} size="sm" />
+              <UserAvatar name={review.username} src={review.avatar_url} size="sm" />
             </Link>
           )
         )}
-        <div className="grid min-w-0 flex-1 gap-1">
-          <div className="flex items-baseline justify-between gap-2">
+        <div className="grid min-w-0 flex-1 content-start gap-1">
+          <div className="flex items-center justify-between gap-2">
             {showUser ? (
-              <Link to={`/u/${review.username}`} className="truncate font-semibold hover:underline">
-                {review.username}
+              <Link to={`/u/${review.username}`} className="flex min-w-0 items-center gap-1.5 font-semibold hover:underline">
+                {showItem && <UserAvatar name={review.username} src={review.avatar_url} size="xs" />}
+                <span className="truncate">{review.username}</span>
               </Link>
             ) : (
               <span />
