@@ -42,13 +42,13 @@ SELECT * FROM (
     SELECT 'review' AS kind, r.id, r.user_id, u.username, r.item_id, c.item_type, c.title, c.artist,
            c.album_title, c.artwork_url, r.rating, r.body, r.created_at
     FROM reviews r JOIN users u ON u.id = r.user_id JOIN catalog_items c ON c.item_id = r.item_id
-    WHERE r.user_id IN ({FRIEND_IDS})
+    WHERE r.user_id IN ({FRIEND_IDS}) AND r.hidden_at IS NULL AND u.suspended_at IS NULL
     UNION ALL
     SELECT a.kind, a.id, a.user_id, u.username, a.item_id, c.item_type, c.title, c.artist,
            c.album_title, c.artwork_url, NULL, NULL, a.created_at
     FROM activity a JOIN users u ON u.id = a.user_id JOIN catalog_items c ON c.item_id = a.item_id
     JOIN profiles ap ON ap.user_id = a.user_id
-    WHERE a.user_id IN ({FRIEND_IDS}) AND (a.kind <> 'listen' OR ap.share_listening = 1)
+    WHERE a.user_id IN ({FRIEND_IDS}) AND (a.kind <> 'listen' OR ap.share_listening = 1) AND u.suspended_at IS NULL
 ) AS feed
 ORDER BY created_at DESC LIMIT :limit
 """
@@ -121,7 +121,9 @@ class FriendService(Service):
             with self.db.read() as conn:
                 items = self._people(conn, conn.execute(ACTIVITY_FEED, {"me": user.id, "limit": limit}).fetchall())
                 friends = conn.execute(
-                    f"SELECT user_id, username FROM profiles WHERE user_id IN ({FRIEND_IDS})", {"me": user.id}
+                    f"SELECT p.user_id, p.username FROM profiles p JOIN users u ON u.id = p.user_id "
+                    f"WHERE p.user_id IN ({FRIEND_IDS}) AND u.suspended_at IS NULL",
+                    {"me": user.id},
                 ).fetchall()
                 urls = self.profiles.avatar_urls(conn, [f["user_id"] for f in friends])
             if self.lastfm and friends:
@@ -154,8 +156,10 @@ class FriendService(Service):
             items.sort(key=lambda a: a["created_at"], reverse=True)
             return items[:limit]
 
+        request_limit = self.auth.limited(30, 3600, "You've sent a lot of friend requests. Try again later.")
+
         @api.post("/{username}")
-        def add_friend(username: str, user: CurrentUser = Depends(self.auth.required)):
+        def add_friend(username: str, user: CurrentUser = Depends(request_limit)):
             """Send a friend request. If they already sent you one, this accepts it instead."""
             with self.db.connect() as conn:
                 target = self._target(conn, username, user)

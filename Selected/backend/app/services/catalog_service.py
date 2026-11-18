@@ -6,12 +6,13 @@ import time
 from pathlib import Path
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 
 from app.db import utc_now
+from app.security import RateLimiter, client_ip
 from app.services.base import Service
 from app.services.genres import GENRES, GENRES_BY_SLUG, Genre
-from app.services.itunes_client import ITunesClient, normalize, normalize_track
+from app.services.itunes_client import ITunesBusy, ITunesClient, normalize, normalize_track
 
 log = logging.getLogger("replayd.catalog")
 
@@ -25,6 +26,16 @@ GENRE_CHART_SIZE = 16
 TRACKS_CACHE_SECONDS = 7 * 24 * 3600
 METADATA_FIELDS = ("item_id", "item_type", "title", "artist", "album_title", "artwork_url", "release_date", "genre")
 CHART_ATTEMPTS = 3  # Apple's chart feed occasionally returns 502/504
+SEARCH_CACHE_SECONDS = 24 * 3600  # repeat searches are answered from the database for a day
+SEARCH_CACHE_KEEP_SECONDS = 7 * 24 * 3600  # older entries are kept as a fallback for a week, then dropped
+SEARCHES_PER_MINUTE = 30  # per visitor (IP address)
+
+
+def busy(error: ITunesBusy) -> HTTPException:
+    return HTTPException(
+        status.HTTP_503_SERVICE_UNAVAILABLE, "Music search is busy right now. Try again in a moment.",
+        headers={"Retry-After": str(error.retry_after)},
+    )
 
 
 class CatalogService(Service):
@@ -35,6 +46,7 @@ class CatalogService(Service):
         self.itunes = itunes
         self.seed_path = seed_path
         self.preload_charts = preload_charts
+        self.searches = RateLimiter(SEARCHES_PER_MINUTE, 60)
 
     def init_schema(self) -> None:
         self.db.executescript(
@@ -63,6 +75,11 @@ class CatalogService(Service):
                 item_id   TEXT NOT NULL REFERENCES catalog_items(item_id),
                 PRIMARY KEY (list_name, item_id)
             );
+            CREATE TABLE IF NOT EXISTS search_cache (
+                cache_key  TEXT PRIMARY KEY,
+                item_ids   TEXT NOT NULL,
+                fetched_at {real} NOT NULL
+            );
             """
         )
         self._load_seed()
@@ -77,6 +94,19 @@ class CatalogService(Service):
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
             (item["item_id"], item["item_type"], item["title"], item["artist"], item.get("album_title"),
              item.get("artwork_url"), item.get("release_date"), utc_now()),
+        )
+
+    def recompute_rating(self, conn: sqlite3.Connection, item_id: str) -> None:
+        """Rebuild an item's average from the reviews that count: not hidden by moderators, and not
+        written by a suspended or deleted account. Used after moderation and account deletion."""
+        row = conn.execute(
+            "SELECT COALESCE(SUM(r.rating), 0) AS total, COUNT(*) AS n FROM reviews r JOIN users u ON u.id = r.user_id "
+            "WHERE r.item_id = ? AND r.hidden_at IS NULL AND u.suspended_at IS NULL",
+            (item_id,),
+        ).fetchone()
+        conn.execute(
+            "UPDATE catalog_items SET rating_sum = ?, review_count = ?, updated_at = ? WHERE item_id = ?",
+            (row["total"], row["n"], utc_now(), item_id),
         )
 
     def remove_rating(self, conn: sqlite3.Connection, item_id: str, rating: int) -> None:
@@ -251,6 +281,10 @@ class CatalogService(Service):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Item not found")
         try:
             results = await self.itunes.lookup(itunes_id, entity="song" if kind == "album" else None)
+        except ITunesBusy as error:
+            if cached:  # an out-of-date tracklist beats none
+                return json.loads(cached["data"])
+            raise busy(error)
         except httpx.HTTPError:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Music catalog is temporarily unavailable")
 
@@ -286,6 +320,8 @@ class CatalogService(Service):
             return None
         try:
             results = await self.itunes.lookup(itunes_id)
+        except ITunesBusy as error:
+            raise busy(error)
         except httpx.HTTPError:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Music catalog is temporarily unavailable")
         for result in results:
@@ -294,22 +330,42 @@ class CatalogService(Service):
                 return item
         return None
 
+    def _cached_search(self, cached) -> list[dict]:
+        item_ids = json.loads(cached["item_ids"])
+        with self.db.read() as conn:
+            stored = self._fetch(conn, item_ids)
+        return [stored[i] for i in item_ids if i in stored]
+
     def routes(self) -> APIRouter:
         api = APIRouter(prefix="/api/catalog", tags=["catalog"])
 
         @api.get("/search")
         async def search(
+            request: Request,
             term: str = Query(min_length=1, max_length=100),
             kind: str = Query("all", alias="type", pattern="^(all|album|song)$"),
             limit: int = Query(20, ge=1, le=50),
         ):
+            self.searches.take(f"ip:{client_ip(request)}", "You're searching too fast. Try again in a moment.")
+            key = f"{kind}|{limit}|{' '.join(term.lower().split())}"
+            with self.db.read() as conn:
+                cached = conn.execute("SELECT item_ids, fetched_at FROM search_cache WHERE cache_key = ?", (key,)).fetchone()
+            if cached and time.time() - cached["fetched_at"] < SEARCH_CACHE_SECONDS:
+                return self._cached_search(cached)
+
             entities = SEARCH_ENTITIES[kind]
             per_entity = limit if len(entities) == 1 else max(1, limit // len(entities))
             try:
                 batches = await asyncio.gather(
                     *(self.itunes.search(term.strip(), entity, per_entity) for entity in entities)
                 )
+            except ITunesBusy as error:
+                if cached:  # older results beat an error
+                    return self._cached_search(cached)
+                raise busy(error)
             except httpx.HTTPError:
+                if cached:
+                    return self._cached_search(cached)
                 raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Music search is temporarily unavailable")
 
             items: dict[str, dict] = {}
@@ -318,11 +374,16 @@ class CatalogService(Service):
                     item = normalize(result)
                     if item and item["item_id"] not in items:
                         items[item["item_id"]] = item
-            if not items:
-                return []
             with self.db.connect() as conn:
                 self._upsert_metadata(conn, list(items.values()))
                 stored = self._fetch(conn, list(items))
+                now = time.time()
+                conn.execute("DELETE FROM search_cache WHERE fetched_at < ?", (now - SEARCH_CACHE_KEEP_SECONDS,))
+                conn.execute(
+                    "INSERT INTO search_cache (cache_key, item_ids, fetched_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(cache_key) DO UPDATE SET item_ids = excluded.item_ids, fetched_at = excluded.fetched_at",
+                    (key, json.dumps(list(items)), now),
+                )
             return [stored[item_id] for item_id in items]
 
         @api.get("/featured")

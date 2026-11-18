@@ -97,6 +97,21 @@ export const api = {
   monitorRequests: (limit = 50) => request(`/monitor/requests?limit=${limit}`),
   monitorStats: () => request("/monitor/stats"),
 
+  report: (report) => request("/reports", { method: "POST", body: report }),
+  moderationReports: () => request("/moderation/reports"),
+  moderationHidden: () => request("/moderation/hidden"),
+  moderationLog: (limit = 100) => request(`/moderation/log?limit=${limit}`),
+  dismissReports: (targetType, targetId) =>
+    request("/moderation/reports/dismiss", { method: "POST", body: { target_type: targetType, target_id: targetId } }),
+  hideReview: (id, reason = "") => request(`/moderation/reviews/${id}/hide`, { method: "POST", body: { reason } }),
+  unhideReview: (id, reason = "") => request(`/moderation/reviews/${id}/unhide`, { method: "POST", body: { reason } }),
+  suspendUser: (username, reason = "") =>
+    request(`/moderation/users/${enc(username)}/suspend`, { method: "POST", body: { reason } }),
+  unsuspendUser: (username, reason = "") =>
+    request(`/moderation/users/${enc(username)}/unsuspend`, { method: "POST", body: { reason } }),
+  resetProfile: (username, reason = "") =>
+    request(`/moderation/users/${enc(username)}/reset-profile`, { method: "POST", body: { reason } }),
+
 };
 
 /** "just now", "5m ago", "3h ago", "2d ago", or a date for anything older than a week. */

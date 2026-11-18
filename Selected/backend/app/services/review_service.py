@@ -8,13 +8,13 @@ from app.db import utc_now
 from app.security import CurrentUser
 from app.services.base import Service
 from app.services.catalog_service import CatalogService
-from app.services.privacy import viewer_params, visible_author_sql
+from app.services.privacy import review_params, visible_review_sql
 from app.services.profile_service import ProfileService
 
 # Reviews joined with the shared users and catalog tables, so names and titles are always current.
 REVIEW_SELECT = """
 SELECT r.id, r.user_id, u.username, r.item_id, c.item_type, c.title, c.artist, c.artwork_url,
-       r.rating, r.body, r.created_at
+       r.rating, r.body, r.created_at, CASE WHEN r.hidden_at IS NULL THEN 0 ELSE 1 END AS hidden
 FROM reviews r
 JOIN users u ON u.id = r.user_id
 JOIN catalog_items c ON c.item_id = r.item_id
@@ -35,7 +35,7 @@ class ReviewIn(BaseModel):
 def with_avatars(profiles: ProfileService, conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
     """Add each author's current picture URL to a list of review rows."""
     urls = profiles.avatar_urls(conn, [r["user_id"] for r in rows])
-    return [{**dict(r), "avatar_url": urls.get(r["user_id"])} for r in rows]
+    return [{**dict(r), "hidden": bool(r["hidden"]), "avatar_url": urls.get(r["user_id"])} for r in rows]
 
 
 class ReviewService(Service):
@@ -46,6 +46,7 @@ class ReviewService(Service):
         # Direct dependencies: a review updates catalog stats and the author's profile itself.
         self.catalog = catalog
         self.profiles = profiles
+        self.write_limit = self.auth.limited(20, 600, "You're posting reviews too fast. Try again in a few minutes.")
 
     def init_schema(self) -> None:
         self.db.executescript(
@@ -62,6 +63,23 @@ class ReviewService(Service):
             CREATE INDEX IF NOT EXISTS idx_reviews_user ON reviews (user_id, created_at);
             CREATE INDEX IF NOT EXISTS idx_reviews_created ON reviews (created_at);
             """
+        )
+        # Moderation: a hidden review disappears for everyone but its author and stops counting.
+        for column in ("hidden_at", "hidden_reason"):
+            if not self.db.has_column("reviews", column):
+                with self.db.connect() as conn:
+                    conn.execute(f"ALTER TABLE reviews ADD COLUMN {column} TEXT")
+
+    # ---- called directly by the Moderation service, inside its transaction --------------
+
+    def get(self, conn: sqlite3.Connection, review_id: int):
+        return conn.execute(f"{REVIEW_SELECT} WHERE r.id = ?", (review_id,)).fetchone()
+
+    def set_hidden(self, conn: sqlite3.Connection, review_id: int, reason: str | None) -> None:
+        """Hide a review (with a reason) or unhide it (reason None)."""
+        conn.execute(
+            "UPDATE reviews SET hidden_at = ?, hidden_reason = ? WHERE id = ?",
+            (utc_now() if reason is not None else None, reason, review_id),
         )
 
     def submit(self, user: CurrentUser, review: ReviewIn) -> dict:
@@ -89,31 +107,31 @@ class ReviewService(Service):
         api = APIRouter(prefix="/api/reviews", tags=["reviews"])
 
         @api.post("", status_code=status.HTTP_201_CREATED)
-        def submit_review(review: ReviewIn, user: CurrentUser = Depends(self.auth.required)):
+        def submit_review(review: ReviewIn, user: CurrentUser = Depends(self.write_limit)):
             return self.submit(user, review)
 
-        visible = visible_author_sql("r.user_id")
+        visible = visible_review_sql("r")
 
         @api.get("/recent")
         def recent_reviews(
             limit: int = Query(30, ge=1, le=100), viewer: CurrentUser | None = Depends(self.auth.optional)
         ):
             return self._query(
-                f"{REVIEW_SELECT} WHERE {visible} ORDER BY r.created_at DESC LIMIT ?", (*viewer_params(viewer), limit)
+                f"{REVIEW_SELECT} WHERE {visible} ORDER BY r.created_at DESC LIMIT ?", (*review_params(viewer), limit)
             )
 
         @api.get("/item/{item_id}")
         def item_reviews(item_id: str, viewer: CurrentUser | None = Depends(self.auth.optional)):
             return self._query(
                 f"{REVIEW_SELECT} WHERE r.item_id = ? AND {visible} ORDER BY r.created_at DESC",
-                (item_id, *viewer_params(viewer)),
+                (item_id, *review_params(viewer)),
             )
 
         @api.get("/user/{username}")
         def user_reviews(username: str, viewer: CurrentUser | None = Depends(self.auth.optional)):
             return self._query(
                 f"{REVIEW_SELECT} WHERE lower(u.username) = lower(?) AND {visible} ORDER BY r.created_at DESC",
-                (username, *viewer_params(viewer)),
+                (username, *review_params(viewer)),
             )
 
         return api

@@ -1,13 +1,19 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { EyeOff } from "lucide-react";
 import { formatDate } from "@/api.js";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { ReviewMenu } from "@/components/ModerationMenu.jsx";
 import AlbumArt from "@/components/AlbumArt.jsx";
 import { Stars } from "@/components/Stars.jsx";
 import UserAvatar from "@/components/UserAvatar.jsx";
 
-export default function ReviewCard({ review, showItem = true, showUser = true }) {
+export default function ReviewCard({ review: initial, showItem = true, showUser = true }) {
+  // Moderator actions return the updated review, so the card reflects them straight away.
+  const [review, setReview] = useState(initial);
   return (
-    <Card size="sm" className="h-full">
+    <Card size="sm" className={review.hidden ? "h-full opacity-70" : "h-full"}>
       <CardContent className="flex gap-3">
         {showItem ? (
           <Link to={`/item/${review.item_id}`} className="shrink-0">
@@ -30,8 +36,16 @@ export default function ReviewCard({ review, showItem = true, showUser = true })
             ) : (
               <span />
             )}
-            <time className="shrink-0 text-xs text-muted-foreground">{formatDate(review.created_at)}</time>
+            <div className="flex shrink-0 items-center gap-1">
+              <time className="text-xs text-muted-foreground">{formatDate(review.created_at)}</time>
+              <ReviewMenu review={review} onChange={(updated) => setReview((r) => ({ ...r, hidden: updated.hidden }))} className="-my-1 -mr-1.5" />
+            </div>
           </div>
+          {review.hidden && (
+            <Badge variant="outline" className="w-fit text-muted-foreground">
+              <EyeOff /> Hidden by moderators. Only you can see it.
+            </Badge>
+          )}
           {showItem && (
             <Link to={`/item/${review.item_id}`} className="truncate hover:underline">
               {review.title} <span className="text-muted-foreground">· {review.artist}</span>

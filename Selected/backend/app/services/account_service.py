@@ -99,10 +99,11 @@ class AccountService(Service):
 
     def delete(self, user_id: int) -> None:
         with self.db.connect() as conn:
-            # Same transaction: take this user's ratings out of album averages, then delete the account.
-            for review in conn.execute("SELECT item_id, rating FROM reviews WHERE user_id = ?", (user_id,)).fetchall():
-                self.catalog.remove_rating(conn, review["item_id"], review["rating"])
+            items = [r["item_id"] for r in conn.execute("SELECT DISTINCT item_id FROM reviews WHERE user_id = ?", (user_id,))]
             conn.execute("DELETE FROM users WHERE id = ?", (user_id,))  # cascades to every other table
+            # Same transaction: rebuild the averages of everything this user had rated.
+            for item_id in items:
+                self.catalog.recompute_rating(conn, item_id)
 
     def routes(self) -> APIRouter:
         api = APIRouter(prefix="/api/account", tags=["account"])

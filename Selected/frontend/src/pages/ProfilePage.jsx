@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import AlbumArt from "@/components/AlbumArt.jsx";
 import FriendButton from "@/components/FriendButton.jsx";
+import { UserMenu } from "@/components/ModerationMenu.jsx";
 import ListeningCard from "@/components/ListeningCard.jsx";
 import ReviewCard from "@/components/ReviewCard.jsx";
 import UserAvatar from "@/components/UserAvatar.jsx";
@@ -95,12 +96,18 @@ export default function ProfilePage() {
             ) : (
               <UserAvatar name={profile.username} src={profile.avatar_url} size="lg" />
             )}
-            <div className="grid min-w-0 gap-0.5">
-              <h1 className="truncate text-xl font-bold">{profile.display_name || profile.username}</h1>
+            <div className="grid min-w-0 flex-1 gap-0.5">
+              <div className="flex items-start justify-between gap-2">
+                <h1 className="truncate text-xl font-bold">{profile.display_name || profile.username}</h1>
+                <UserMenu profile={profile} onChange={() => window.location.reload()} className="-mt-0.5 -mr-2 shrink-0" />
+              </div>
               <p className="text-sm text-muted-foreground">@{profile.username}</p>
               {profile.bio && <p className="mt-1 whitespace-pre-wrap">{profile.bio}</p>}
             </div>
           </div>
+          {profile.suspended && (
+            <ErrorAlert>This account is suspended. Only admins can see this profile.</ErrorAlert>
+          )}
           <div className="grid grid-cols-4 gap-2">
             <Stat value={profile.friends_count} label="Friends" />
             <Stat value={profile.followers_count} label="Followers" />

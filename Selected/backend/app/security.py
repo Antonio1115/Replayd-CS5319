@@ -145,7 +145,7 @@ class AuthGuard:
         with self.db.read() as conn:
             row = conn.execute(
                 "SELECT u.id, u.username, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id "
-                "WHERE s.id_hash = ? AND s.expires_at > ?",
+                "WHERE s.id_hash = ? AND s.expires_at > ? AND u.suspended_at IS NULL",
                 (hash_session_id(session_id), time.time()),
             ).fetchone()
         return CurrentUser(id=row["id"], username=row["username"], is_admin=bool(row["is_admin"])) if row else None
@@ -176,6 +176,23 @@ class AuthGuard:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins only")
         return user
 
+    def limited(self, limit: int, window_seconds: int, message: str):
+        """A dependency like `required` that also allows each user only `limit` requests per window.
+        Each call makes its own counter, so every action gets a separate allowance."""
+        limiter = RateLimiter(limit, window_seconds)
+
+        def dependency(request: Request) -> CurrentUser:
+            user = self.required(request)
+            limiter.take(f"user:{user.id}", message)
+            return user
+
+        return dependency
+
+
+def client_ip(request: Request) -> str:
+    # Behind a hosting proxy, run uvicorn with --proxy-headers so this is the visitor's address.
+    return request.client.host if request.client else "unknown"
+
 
 # ---- rate limiting -----------------------------------------------------------------------
 
@@ -204,6 +221,15 @@ class RateLimiter:
 
     def hit(self, key: str) -> None:
         self._trim(key).append(time.monotonic())
+        if len(self._events) > 10_000:  # forget keys that have gone quiet, so memory stays bounded
+            for stale in [k for k, events in self._events.items() if not events or events[-1] < time.monotonic() - self.window]:
+                del self._events[stale]
+
+    def take(self, key: str, message: str = "Too many requests. Try again in a moment.") -> None:
+        """Count one request, or refuse it with 429 and a Retry-After header if the key is over its limit."""
+        if wait := self.retry_after(key):
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, message, headers={"Retry-After": str(wait)})
+        self.hit(key)
 
     def reset(self, key: str) -> None:
         self._events.pop(key, None)
