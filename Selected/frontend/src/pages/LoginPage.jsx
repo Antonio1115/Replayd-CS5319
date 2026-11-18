@@ -75,6 +75,9 @@ export default function LoginPage() {
                   required
                 />
               </div>
+              {location.state?.notice && !error && (
+                <p className="rounded-md bg-secondary px-3 py-2 text-sm text-secondary-foreground">{location.state.notice}</p>
+              )}
               {error && <ErrorAlert>{error}</ErrorAlert>}
               <Button type="submit" size="lg" disabled={busy}>
                 Log in
@@ -89,10 +92,23 @@ export default function LoginPage() {
                 variant="secondary"
                 size="lg"
                 disabled={busy || !username || !password}
-                onClick={() => run(register)}
+                onClick={() =>
+                  password.length < 8
+                    ? setError("Passwords need at least 8 characters.")
+                    : password.toLowerCase() === username.trim().toLowerCase()
+                      ? setError("Your password can't be the same as your username.")
+                      : run(register)
+                }
               >
                 Create Account
               </Button>
+              <p className="text-center text-xs text-muted-foreground">
+                New passwords need at least 8 characters. By creating an account you agree to the{" "}
+                <Link to="/privacy" className="font-medium text-primary hover:underline">
+                  Privacy Policy
+                </Link>
+                .
+              </p>
             </form>
           </CardContent>
         </Card>

@@ -47,8 +47,9 @@ SELECT * FROM (
     SELECT a.kind, a.id, a.user_id, u.username, a.item_id, c.item_type, c.title, c.artist,
            c.album_title, c.artwork_url, NULL, NULL, a.created_at
     FROM activity a JOIN users u ON u.id = a.user_id JOIN catalog_items c ON c.item_id = a.item_id
-    WHERE a.user_id IN ({FRIEND_IDS})
-)
+    JOIN profiles ap ON ap.user_id = a.user_id
+    WHERE a.user_id IN ({FRIEND_IDS}) AND (a.kind <> 'listen' OR ap.share_listening = 1)
+) AS feed
 ORDER BY created_at DESC LIMIT :limit
 """
 

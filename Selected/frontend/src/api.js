@@ -1,20 +1,9 @@
-const TOKEN_KEY = "replayd_token";
-
-export function getToken() {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setToken(token) {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // Storage unavailable (private mode); the session just won't persist.
-  }
+// Logins use an HttpOnly session cookie set by the server, so page scripts never see the token.
+// Older versions kept the token in localStorage; remove any copy left behind.
+try {
+  localStorage.removeItem("replayd_token");
+} catch {
+  // Storage unavailable (private mode); nothing to clean up.
 }
 
 function errorMessage(data, fallback) {
@@ -25,14 +14,15 @@ function errorMessage(data, fallback) {
 }
 
 async function request(path, { method = "GET", body } = {}) {
-  const headers = {};
+  // The server only accepts cookie-authenticated changes that carry this header, which other
+  // websites can't add to a request they send to Replayd.
+  const headers = { "X-Requested-With": "replayd" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
 
   const response = await fetch(`/api${path}`, {
     method,
     headers,
+    credentials: "same-origin",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = response.status === 204 ? null : await response.json().catch(() => null);
@@ -50,6 +40,8 @@ export const api = {
   register: (username, password) => request("/auth/register", { method: "POST", body: { username, password } }),
   login: (username, password) => request("/auth/login", { method: "POST", body: { username, password } }),
   me: () => request("/auth/me"),
+  logout: () => request("/auth/logout", { method: "POST" }),
+  logoutEverywhere: () => request("/auth/logout-all", { method: "POST" }),
 
   search: (term, type = "all") => request(`/catalog/search?term=${enc(term)}&type=${enc(type)}`),
   getItem: (itemId) => request(`/catalog/items/${enc(itemId)}`),
@@ -68,6 +60,9 @@ export const api = {
 
   listProfiles: (q = "") => request(`/profiles?q=${enc(q)}`),
   getProfile: (username) => request(`/profiles/${enc(username)}`),
+  privacy: () => request("/profiles/me/privacy"),
+  updatePrivacy: (settings) => request("/profiles/me/privacy", { method: "PUT", body: settings }),
+  deleteAccount: (password) => request("/account", { method: "DELETE", body: { password } }),
   updateProfile: (update) => request("/profiles/me", { method: "PUT", body: update }),
   uploadAvatar: (image) => request("/profiles/me/avatar", { method: "PUT", body: { image } }),
   deleteAvatar: () => request("/profiles/me/avatar", { method: "DELETE" }),

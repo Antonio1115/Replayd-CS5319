@@ -179,7 +179,7 @@ class LastfmService(Service):
             with self.db.read() as conn:
                 owner = conn.execute(
                     "SELECT l.user_id, l.lastfm_username, l.share FROM lastfm_links l "
-                    "JOIN users u ON u.id = l.user_id WHERE u.username = ?",
+                    "JOIN users u ON u.id = l.user_id WHERE lower(u.username) = lower(?)",
                     (username,),
                 ).fetchone()
                 if owner is None or not self.client.configured:

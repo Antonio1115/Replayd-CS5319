@@ -19,6 +19,9 @@ class Service:
     def init_schema(self) -> None:
         pass
 
+    def seed(self) -> None:
+        """Insert starting data. Runs after every service's tables exist."""
+
     async def on_startup(self) -> None:
         """Runs in the background once the server is up. Must not block startup."""
 

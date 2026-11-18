@@ -12,7 +12,7 @@ import argparse
 import sys
 
 from app import config
-from app.db import Database
+from app.db import open_database
 from app.services.auth_service import ensure_users_table, list_admins, set_admin
 
 
@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("list-admins", help="show all admin accounts")
     args = parser.parse_args(argv)
 
-    db = Database(config.DB_PATH)
+    db = open_database(config.DATABASE_URL or config.DB_PATH)
     ensure_users_table(db)
 
     if args.command == "list-admins":

@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import AlbumArt from "@/components/AlbumArt.jsx";
+import AccountSettings from "@/components/AccountSettings.jsx";
 import LastfmSettings from "@/components/LastfmSettings.jsx";
+import PrivacySettings from "@/components/PrivacySettings.jsx";
 import UserAvatar from "@/components/UserAvatar.jsx";
 import { ErrorAlert, ListSkeleton } from "@/components/PageStates.jsx";
 
@@ -141,7 +143,8 @@ export default function EditProfilePage() {
   }
 
   return (
-    <form className="mx-auto grid w-full max-w-2xl gap-4" onSubmit={save}>
+    <div className="mx-auto grid w-full max-w-2xl gap-4">
+    <form className="grid gap-4" onSubmit={save}>
       <h1 className="text-xl font-bold">Edit Profile</h1>
 
       <AvatarEditor />
@@ -220,5 +223,11 @@ export default function EditProfilePage() {
         </Button>
       </div>
     </form>
+
+    {/* These save on their own, separately from the profile form above. */}
+    <h2 className="mt-4 text-lg font-semibold">Privacy &amp; account</h2>
+    <PrivacySettings />
+    <AccountSettings />
+    </div>
   );
 }

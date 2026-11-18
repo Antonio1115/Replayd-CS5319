@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Camera, MessageSquare, Music, Pencil, Plus, UserCheck, UserPlus } from "lucide-react";
+import { Camera, Lock, MessageSquare, Music, Pencil, Plus, UserCheck, UserPlus } from "lucide-react";
 import { api } from "@/api.js";
 import { useAuth } from "@/auth.jsx";
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,7 @@ import { EmptyState, ErrorAlert, ListSkeleton } from "@/components/PageStates.js
 function Stat({ value, label }) {
   return (
     <div className="grid justify-items-center rounded-lg bg-secondary/60 px-3 py-2">
-      <span className="text-lg leading-none font-bold">{value}</span>
+      <span className="text-lg leading-none font-bold">{value ?? "–"}</span>
       <span className="text-xs text-muted-foreground">{label}</span>
     </div>
   );
@@ -148,6 +148,18 @@ export default function ProfilePage() {
       </Card>
 
       <div className="grid content-start gap-4">
+      {!profile.can_view ? (
+        <div className="grid justify-items-center gap-2 rounded-xl border border-dashed bg-card/50 px-6 py-12 text-center">
+          <Lock className="size-8 text-primary/60" />
+          <h2 className="text-lg font-semibold">This profile is private</h2>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            {user
+              ? `Add ${profile.display_name || profile.username} as a friend to see their reviews, Top 4 and listening.`
+              : "Log in and add them as a friend to see their reviews, Top 4 and listening."}
+          </p>
+        </div>
+      ) : (
+      <>
       <ListeningCard username={profile.username} isMe={profile.is_me} />
       <h2 className="mt-2 text-lg font-semibold lg:mt-0">{whose} Top 4 Albums</h2>
       <div className="grid grid-cols-4 gap-2 sm:gap-3">
@@ -193,6 +205,8 @@ export default function ProfilePage() {
           <ReviewCard key={review.id} review={review} showUser={false} />
         ))}
       </div>
+      </>
+      )}
       </div>
     </div>
   );
