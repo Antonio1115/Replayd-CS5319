@@ -16,9 +16,15 @@ ALBUM = {
 }
 
 
+# The admin account created from settings on startup (there is no built-in default admin).
+ADMIN_USERNAME, ADMIN_PASSWORD = "replayd_admin", "admin-password-123"
+
+
 @pytest.fixture
 def client(tmp_path):
-    app = create_app(db_path=tmp_path / "test.db", secret="test-secret", preload_charts=False)
+    app = create_app(
+        db_path=tmp_path / "test.db", secret="test-secret", preload_charts=False, admin=(ADMIN_USERNAME, ADMIN_PASSWORD)
+    )
     with TestClient(app) as test_client:
         test_client.app_db_path = tmp_path / "test.db"
         yield test_client
@@ -27,11 +33,15 @@ def client(tmp_path):
 def register(client, username):
     response = client.post("/api/auth/register", json={"username": username, "password": "secret123"})
     assert response.status_code == 201, response.text
+    # Tests authenticate with explicit headers, so drop the session cookie the server also set.
+    client.cookies.clear()
     return {"Authorization": f"Bearer {response.json()['token']}"}
 
 
 def test_health_reports_architecture(client):
-    assert client.get("/api/health").json() == {"status": "ok", "architecture": "client-server"}
+    health = client.get("/api/health").json()
+    assert health["status"] == "ok" and health["architecture"] == "client-server"
+    assert health["database"].startswith(("SQLite", "PostgreSQL"))
 
 
 def test_profile_exists_as_soon_as_account_is_created(client):

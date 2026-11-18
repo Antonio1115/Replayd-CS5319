@@ -14,6 +14,7 @@ iTunes catalog, follow other listeners, and browse their reviews in a home feed.
 - Profiles with a profile picture, review history, a Top 4 albums display, and follower/following counts
 - Mutual friends with a friend activity feed of reviews, Top 4 changes and played previews (Client-Server build)
 - Last.fm connection to share what you're listening to, including on Spotify, with friends (Client-Server build)
+- Privacy controls (private profiles, listening sharing, search visibility), data download and account deletion, secure cookie sessions, and a PostgreSQL deployment path (Client-Server build)
 
 ## Repository layout
 

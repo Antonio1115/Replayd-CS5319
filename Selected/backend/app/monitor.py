@@ -23,6 +23,7 @@ SERVICE_BY_PREFIX = {
     "friends": "friends",
     "activity": "activity",
     "lastfm": "lastfm",
+    "account": "account",
 }
 
 
@@ -79,7 +80,7 @@ def install_monitor(app: FastAPI, auth: AuthGuard, history: int = 500) -> Reques
         response = await call_next(request)
         duration_ms = round((time.perf_counter() - started) * 1000, 1)
         route = request.scope.get("route")
-        user = auth.optional(request.headers.get("authorization"))
+        user = auth.user_from_request(request)
         log.record(
             {
                 "at": datetime.now(timezone.utc).isoformat(),

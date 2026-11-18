@@ -57,8 +57,8 @@ export default function TopBar() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => {
-                  logout();
+                onClick={async () => {
+                  await logout();
                   navigate("/");
                 }}
               >

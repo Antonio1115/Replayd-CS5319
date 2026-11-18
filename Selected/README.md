@@ -18,7 +18,7 @@ This build also has **friends, friend activity, and Last.fm listening**, which t
 | Python  | 3.12         | https://www.python.org/downloads/     |
 | Node.js | 22 (20+ ok)  | https://nodejs.org/en/download        |
 
-Backend: FastAPI, Uvicorn, httpx, SQLite (bundled with Python). Frontend: React 18, React Router, Vite, Tailwind CSS 4, shadcn/ui (Radix), lucide-react icons.
+Backend: FastAPI, Uvicorn, httpx, PostgreSQL (psycopg) in deployment or SQLite (bundled with Python) locally. Frontend: React 18, React Router, Vite, Tailwind CSS 4, shadcn/ui (Radix), lucide-react icons.
 
 ## Build and run
 
@@ -52,24 +52,52 @@ cd backend
 .venv/Scripts/python -m pytest
 ```
 
+To run the same suite against PostgreSQL, point `REPLAYD_TEST_DATABASE_URL` at a database the tests may
+write to (each test gets its own schema, dropped afterwards):
+
+```powershell
+$env:REPLAYD_TEST_DATABASE_URL = "postgresql://user:password@localhost:5432/replayd_test"
+python -m pytest
+```
+
 The tests cover the full request flows (sign-up, reviews, follows, the home feed, profiles and the Top 4),
 the fact that every effect of a request is visible as soon as it returns, the rollback when one step of a
 review fails, profile pictures, album tracklists with previews, friends and the friend activity feed, Last.fm sign-in and listening (with a fake Last.fm), admin accounts and the Server Monitor,
-and the catalog preload and Home shelves (works offline, trending and genre charts, top rated). They
+login security (cookie sessions, logout, rate limits, password rules and hash upgrades, security headers),
+privacy settings, data export and account deletion, and the catalog preload and Home shelves (works offline, trending and genre charts, top rated). They
 don't need network access.
 
 ### Configuration
 
 | Variable                 | Default                 | Purpose                                              |
 | ------------------------ | ----------------------- | ---------------------------------------------------- |
-| `REPLAYD_DB`             | `backend/replayd_cs.db` | SQLite database file                                 |
-| `REPLAYD_SECRET`         | generated on first run  | Key used to sign login tokens                        |
+| `DATABASE_URL`           | empty                   | PostgreSQL URL; when set, used instead of SQLite     |
+| `REPLAYD_DB`             | `backend/replayd_cs.db` | SQLite database file (when `DATABASE_URL` is empty)  |
+| `REPLAYD_SECRET`         | generated on first run  | Key that signs login sessions (set it when deployed) |
+| `REPLAYD_ADMIN_USERNAME` | empty                   | Admin account to create (or promote) on startup      |
+| `REPLAYD_ADMIN_PASSWORD` | empty                   | Its password, used only when creating it             |
 | `REPLAYD_PRELOAD_CHARTS` | `1`                     | Fetch Apple Music top charts on startup (`0` = off)  |
 | `PORT`                   | `8000`                  | Server port                                          |
 | `LASTFM_API_KEY`         | empty                   | Last.fm API key, for listening activity (optional)   |
 | `LASTFM_SHARED_SECRET`   | empty                   | Last.fm shared secret (optional, keep private)       |
 
-To reset all data, stop the server and delete `backend/replayd_cs.db`.
+To reset local data, stop the server and delete `backend/replayd_cs.db`.
+
+### Database: SQLite locally, PostgreSQL when deployed
+
+With no `DATABASE_URL`, the server uses a SQLite file, so there's nothing to install for local work. Set
+`DATABASE_URL` to a PostgreSQL connection string and the same code runs on Postgres instead. For
+deployment we use a managed Postgres such as **Neon** (free tier), which encrypts the data at rest,
+requires TLS for every connection (`?sslmode=require`), and keeps automatic backups.
+
+1. Create a project at https://neon.tech and copy its connection string.
+2. Put it in `backend/.env`: `DATABASE_URL=postgresql://...neon.tech/neondb?sslmode=require`
+3. Start the server. Tables are created on first start.
+
+`app/db.py` gives both databases the same small interface. Services write ordinary SQL with `?` and
+`:name` placeholders and `ON CONFLICT` / `RETURNING` clauses, which both understand; the Postgres backend
+converts the placeholders for psycopg and uses a connection pool. Usernames are compared with `lower()`
+and kept unique with an index on `lower(username)`, which behaves the same on both databases.
 
 Any of these settings can also go in `backend/.env` (one `NAME=value` per line, see
 `backend/.env.example`). The file is git-ignored and read on startup; values set in the terminal win.
@@ -187,15 +215,11 @@ requests (`GET /api/monitor/stats`, `GET /api/monitor/requests`). Everyone else 
 Because each request does all of its work before responding, these timings show the full cost of an
 action. For example, `POST /api/reviews` includes saving the review and updating the album's stats.
 
-For testing, the backend creates one admin account on first startup:
-
-| Username        | Password        |
-| --------------- | --------------- |
-| `replayd_admin` | `replayd_admin` |
-
-Admin access is stored on each account (the `is_admin` column in `users`) and read at login into the
-signed token. To give or remove it, run these from `backend/` with the venv active. The user must log out
-and back in for a change to take effect.
+There is **no built-in admin account and no default password**. To create one, set
+`REPLAYD_ADMIN_USERNAME` and `REPLAYD_ADMIN_PASSWORD` (in `backend/.env` locally, or in the host's
+settings when deployed). On startup the server creates that account with a profile, or makes an existing
+account with that name an admin without touching its password. You can also manage admins from `backend/`
+with the venv active:
 
 ```bash
 python -m app.manage make-admin <username>
@@ -203,8 +227,58 @@ python -m app.manage remove-admin <username>
 python -m app.manage list-admins
 ```
 
-In production you would not ship a default password. The first admin would be created with
-`make-admin`.
+Admin access is stored on each account (the `is_admin` column in `users`) and checked on every request,
+so a change takes effect immediately.
+
+### Security
+
+- **Passwords** are hashed with PBKDF2-SHA256 at 600,000 rounds (OWASP's current recommendation), with a
+  random salt. The round count is stored with each hash, so older, weaker hashes are re-hashed the next
+  time that user logs in. New passwords need at least 8 characters and can't match the username.
+- **Sessions are stored on the server.** Logging in creates a row in `sessions` that holds only a SHA-256
+  hash of a random session id, so a leaked database can't be used to log in. The browser gets an
+  `HttpOnly`, `SameSite=Lax` cookie (and `Secure` over HTTPS) holding a signed token that names the
+  session, so page scripts can never read it. **Log out** deletes the session, and **Log out on all
+  devices** deletes all of them; the token stops working at once. Sessions last 7 days.
+- **Forged requests** (CSRF): requests that change data and authenticate with the cookie must also send
+  `X-Requested-With: replayd`, which other websites can't add to a request. API clients may send
+  `Authorization: Bearer <token>` instead.
+- **Rate limits**: 5 failed logins per username and computer, and 20 per computer, every 15 minutes; 10 new
+  accounts per computer per hour. Limited requests get `429` with `Retry-After`. The counters are kept in
+  memory, so run one server process, or move them to a shared store such as Redis when scaling out.
+- **Security headers** on every response: a Content Security Policy that only runs Replayd's own scripts
+  (images and audio may come from Apple and Last.fm over HTTPS), `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, a strict referrer policy, and `Strict-Transport-Security` over HTTPS.
+- **Secrets** (`REPLAYD_SECRET`, `DATABASE_URL`, Last.fm keys, the admin password) come from the
+  environment or the git-ignored `backend/.env`, never from the code.
+
+### Privacy
+
+- **Privacy settings** (Settings → Privacy): a **private profile** shows reviews, Top 4, bio and follower
+  lists only to friends (everyone else sees the name, picture and friend count); **Share what I play**
+  controls whether in-app previews are recorded and shown to friends; **Show me in people search** hides
+  the account from search. The rules live in one place, `app/services/privacy.py`, and are applied in the
+  SQL of every list that shows reviews or activity. Ratings from private profiles still count anonymously
+  toward album averages.
+- **Download my data** (`GET /api/account/export`) returns a JSON file with the account, profile, picture,
+  privacy settings, reviews, follows, friends, activity and Last.fm connection. Password and session
+  hashes are never included.
+- **Delete account** (`DELETE /api/account`, asks for the password again) takes the user's ratings out of
+  album averages, then deletes the user row in the same transaction. Every table that references a user
+  uses `ON DELETE CASCADE`, so the profile, picture, reviews, follows, friendships, activity, Last.fm link
+  and sessions go with it.
+- The **Privacy Policy** page (`/privacy`) explains all of this in plain language and is linked from
+  sign-up and Settings. Have it reviewed before a public launch.
+
+### Deployment checklist
+
+1. A managed Postgres (`DATABASE_URL` with `sslmode=require`).
+2. A long random `REPLAYD_SECRET` (for example `python -c "import secrets; print(secrets.token_hex(32))"`).
+3. `REPLAYD_ADMIN_USERNAME` / `REPLAYD_ADMIN_PASSWORD` for the first admin (a strong password).
+4. HTTPS in front of the app (most hosts provide it). Run uvicorn with `--proxy-headers` behind the host's
+   proxy so cookies get the `Secure` flag and rate limits see visitors' real addresses.
+5. Optional: Last.fm keys, and the Last.fm callback URL updated to the deployed address.
+6. Run the test suite against a Postgres test database before each release.
 
 ### Preloaded music and the Home page
 
@@ -217,7 +291,8 @@ Search shows genre tiles from `GET /api/catalog/genres`.
 
 ### Components
 
-All components run in one server process and share one SQLite database, with foreign keys between tables.
+All components run in one server process and share one database (PostgreSQL when deployed, SQLite
+locally), with foreign keys between tables.
 
 | Component             | Owns tables                                       | Calls directly                                              |
 | --------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
@@ -282,8 +357,9 @@ backend/
   run.py                    entry point (uvicorn)
   app/
     main.py                 wires the database and services together
-    config.py, db.py        settings and SQLite access (write transactions use BEGIN IMMEDIATE)
-    security.py             password hashing and signed tokens
+    config.py               settings (from the environment or backend/.env)
+    db.py                   database access: SQLite locally, PostgreSQL when DATABASE_URL is set
+    security.py             password hashing, sessions, request authentication, rate limiting
     monitor.py              request timing middleware and /api/monitor routes (Server Monitor)
     manage.py               admin commands (make-admin, remove-admin, list-admins)
     services/
@@ -297,6 +373,8 @@ backend/
       feed_service.py
       friend_service.py     friend requests, friendships, and the friend activity feed
       activity_service.py   Top 4 additions and played previews, shown to friends
+      account_service.py    download my data, delete my account
+      privacy.py            who can see whose reviews and activity
       lastfm_client.py      Last.fm API client (sign-in, recent tracks)
       lastfm_service.py     Last.fm connections and friends' listening
     data/
@@ -309,5 +387,5 @@ frontend/
     components/ui/          shadcn/ui components (generated by the shadcn CLI)
     components/             app components built on shadcn (review card, stars, nav…)
     player.jsx              preview player shared by every page
-    pages/                  Login, Home, Search, Genre, Item, Profile, Edit Profile, Friends, Monitor
+    pages/                  Login, Home, Search, Genre, Item, Profile, Edit Profile, Friends, Monitor, Privacy
 ```

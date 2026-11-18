@@ -21,9 +21,18 @@ SELECT p.user_id, p.username, p.display_name, p.bio, p.favorite_albums,
        (SELECT COUNT(*) FROM reviews WHERE user_id = p.user_id)     AS review_count,
        (SELECT COUNT(*) FROM friendships
          WHERE status = 'accepted' AND p.user_id IN (user_low, user_high)) AS friends_count,
-       p.last_active_at, p.created_at
+       p.last_active_at, p.created_at, p.private_profile, p.share_listening, p.discoverable
 FROM profiles p
 """
+
+PRIVACY_COLUMNS = {
+    # private_profile: reviews, Top 4, bio and follower lists are for friends only.
+    "private_profile": "INTEGER NOT NULL DEFAULT 0",
+    # share_listening: record previews you play in Replayd and show them to friends.
+    "share_listening": "INTEGER NOT NULL DEFAULT 1",
+    # discoverable: appear in people search.
+    "discoverable": "INTEGER NOT NULL DEFAULT 1",
+}
 
 MAX_AVATAR_BYTES = 512 * 1024
 DATA_URL = re.compile(r"^data:(image/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=\s]+)$")
@@ -69,6 +78,12 @@ class FavoriteAlbum(BaseModel):
     artwork_url: str | None = Field(default=None, max_length=500)
 
 
+class PrivacySettings(BaseModel):
+    private_profile: bool
+    share_listening: bool
+    discoverable: bool
+
+
 class ProfileUpdate(BaseModel):
     display_name: str = Field(default="", max_length=40)
     bio: str = Field(default="", max_length=280)
@@ -88,12 +103,15 @@ class ProfileService(Service):
             """
             CREATE TABLE IF NOT EXISTS profiles (
                 user_id         INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-                username        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                username        TEXT NOT NULL,
                 display_name    TEXT NOT NULL DEFAULT '',
                 bio             TEXT NOT NULL DEFAULT '',
                 favorite_albums TEXT NOT NULL DEFAULT '[]',
                 last_active_at  TEXT,
-                created_at      TEXT NOT NULL
+                created_at      TEXT NOT NULL,
+                private_profile INTEGER NOT NULL DEFAULT 0,
+                share_listening INTEGER NOT NULL DEFAULT 1,
+                discoverable    INTEGER NOT NULL DEFAULT 1
             );
             CREATE TABLE IF NOT EXISTS follows (
                 follower_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -103,14 +121,27 @@ class ProfileService(Service):
                 CHECK (follower_id <> followee_id)
             );
             CREATE INDEX IF NOT EXISTS idx_follows_followee ON follows (followee_id);
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_profiles_username ON profiles (lower(username));
             CREATE TABLE IF NOT EXISTS profile_avatars (
                 user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
                 content_type TEXT NOT NULL,
-                data         BLOB NOT NULL,
+                data         {blob} NOT NULL,
                 updated_at   TEXT NOT NULL
             );
             """
         )
+        self.migrate()
+
+    def migrate(self) -> None:
+        for column, definition in PRIVACY_COLUMNS.items():
+            if not self.db.has_column("profiles", column):
+                with self.db.connect() as conn:
+                    conn.execute(f"ALTER TABLE profiles ADD COLUMN {column} {definition}")
+
+    def shares_listening(self, conn: sqlite3.Connection, user_id: int) -> bool:
+        """Whether to record this user's in-app listening. Called by ActivityService."""
+        row = conn.execute("SELECT share_listening FROM profiles WHERE user_id = ?", (user_id,)).fetchone()
+        return bool(row and row["share_listening"])
 
     # ---- called directly by other services -------------------------------------------
 
@@ -123,7 +154,7 @@ class ProfileService(Service):
 
     def user_id(self, conn: sqlite3.Connection, username: str) -> int:
         """Id of the user with this username. Called by FriendService."""
-        row = conn.execute("SELECT user_id FROM profiles WHERE username = ?", (username,)).fetchone()
+        row = conn.execute("SELECT user_id FROM profiles WHERE lower(username) = lower(?)", (username,)).fetchone()
         if row is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile not found")
         return row["user_id"]
@@ -148,16 +179,41 @@ class ProfileService(Service):
     # ---- helpers -----------------------------------------------------------------------
 
     def _get_row(self, conn: sqlite3.Connection, username: str) -> sqlite3.Row:
-        row = conn.execute(f"{PROFILE_SELECT} WHERE p.username = ?", (username,)).fetchone()
+        row = conn.execute(f"{PROFILE_SELECT} WHERE lower(p.username) = lower(?)", (username,)).fetchone()
         if row is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile not found")
         return row
+
+    def _can_view(self, conn: sqlite3.Connection, viewer: CurrentUser | None, row) -> bool:
+        """Public profiles are visible to everyone; private ones to the owner and their friends."""
+        return (
+            not row["private_profile"]
+            or (viewer is not None and viewer.id == row["user_id"])
+            or self._friendship(conn, viewer, row["user_id"]) == "friends"
+        )
+
+    @staticmethod
+    def _hide_private(data: dict) -> dict:
+        """What a non-friend sees of a private profile: name, picture and friend count."""
+        data.update(bio="", favorite_albums=[], followers_count=None, following_count=None,
+                    review_count=None, last_active_at=None)
+        return data
 
     def _serialize(self, conn: sqlite3.Connection, row: sqlite3.Row, viewer: CurrentUser | None) -> dict:
         data = dict(row)
         data["favorite_albums"] = json.loads(data["favorite_albums"])
         data["avatar_url"] = self.avatar_urls(conn, [row["user_id"]]).get(row["user_id"])
         data["is_me"] = viewer is not None and viewer.id == row["user_id"]
+        data["is_private"] = bool(row["private_profile"])
+        data["can_view"] = self._can_view(conn, viewer, row)
+        if not data["is_me"]:  # your own settings are only shown to you
+            for key in PRIVACY_COLUMNS:
+                data.pop(key)
+        else:
+            for key in PRIVACY_COLUMNS:
+                data[key] = bool(data[key])
+        if not data["can_view"]:
+            self._hide_private(data)
         data["is_following"] = bool(
             viewer
             and conn.execute(
@@ -186,10 +242,15 @@ class ProfileService(Service):
     def _list(self, conn: sqlite3.Connection, sql: str, params: tuple) -> list[dict]:
         rows = conn.execute(sql, params).fetchall()
         urls = self.avatar_urls(conn, [r["user_id"] for r in rows])
-        return [
-            {**dict(r), "favorite_albums": json.loads(r["favorite_albums"]), "avatar_url": urls.get(r["user_id"])}
-            for r in rows
-        ]
+        people = []
+        for r in rows:
+            data = {**dict(r), "favorite_albums": json.loads(r["favorite_albums"]), "avatar_url": urls.get(r["user_id"])}
+            data["is_private"] = bool(data["private_profile"])
+            for key in PRIVACY_COLUMNS:
+                data.pop(key)
+            # Lists don't know who is asking, so private profiles show only the basics.
+            people.append(self._hide_private(data) if data["is_private"] else data)
+        return people
 
     def routes(self) -> APIRouter:
         api = APIRouter(prefix="/api/profiles", tags=["profiles"])
@@ -200,7 +261,8 @@ class ProfileService(Service):
             with self.db.read() as conn:
                 return self._list(
                     conn,
-                    f"{PROFILE_SELECT} WHERE p.username LIKE ? OR p.display_name LIKE ? "
+                    f"{PROFILE_SELECT} WHERE p.discoverable = 1 "
+                    "AND (lower(p.username) LIKE lower(?) OR lower(p.display_name) LIKE lower(?)) "
                     "ORDER BY followers_count DESC, p.username LIMIT 20",
                     (pattern, pattern),
                 )
@@ -224,6 +286,22 @@ class ProfileService(Service):
                 )
                 # Nothing else to notify: other services read names and pictures from these tables.
                 return self._serialize(conn, self._get_row(conn, user.username), user)
+
+        @api.get("/me/privacy")
+        def get_privacy(user: CurrentUser = Depends(self.auth.required)):
+            with self.db.read() as conn:
+                row = self._get_row(conn, user.username)
+            return {key: bool(row[key]) for key in PRIVACY_COLUMNS}
+
+        @api.put("/me/privacy")
+        def update_privacy(settings: PrivacySettings, user: CurrentUser = Depends(self.auth.required)):
+            with self.db.connect() as conn:
+                self._get_row(conn, user.username)
+                conn.execute(
+                    "UPDATE profiles SET private_profile = ?, share_listening = ?, discoverable = ? WHERE user_id = ?",
+                    (int(settings.private_profile), int(settings.share_listening), int(settings.discoverable), user.id),
+                )
+            return settings.model_dump()
 
         @api.put("/me/avatar")
         def upload_avatar(upload: AvatarUpload, user: CurrentUser = Depends(self.auth.required)):
@@ -249,14 +327,14 @@ class ProfileService(Service):
             with self.db.read() as conn:
                 row = conn.execute(
                     "SELECT a.content_type, a.data FROM profile_avatars a JOIN profiles p ON p.user_id = a.user_id "
-                    "WHERE p.username = ?",
+                    "WHERE lower(p.username) = lower(?)",
                     (username,),
                 ).fetchone()
             if row is None:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "No profile picture")
             # URLs carry a version (?v=...), so a new upload gets a new URL and old ones can be cached forever.
             return Response(
-                row["data"],
+                bytes(row["data"]),  # Postgres returns BYTEA as a memoryview
                 media_type=row["content_type"],
                 headers={"Cache-Control": "public, max-age=31536000, immutable"},
             )
@@ -267,9 +345,11 @@ class ProfileService(Service):
                 return self._serialize(conn, self._get_row(conn, username), viewer)
 
         @api.get("/{username}/followers")
-        def followers(username: str):
+        def followers(username: str, viewer: CurrentUser | None = Depends(self.auth.optional)):
             with self.db.read() as conn:
                 target = self._get_row(conn, username)
+                if not self._can_view(conn, viewer, target):
+                    raise HTTPException(status.HTTP_403_FORBIDDEN, "This profile is private")
                 return self._list(
                     conn,
                     f"{PROFILE_SELECT} JOIN follows f ON p.user_id = f.follower_id "
@@ -278,9 +358,11 @@ class ProfileService(Service):
                 )
 
         @api.get("/{username}/following")
-        def following(username: str):
+        def following(username: str, viewer: CurrentUser | None = Depends(self.auth.optional)):
             with self.db.read() as conn:
                 target = self._get_row(conn, username)
+                if not self._can_view(conn, viewer, target):
+                    raise HTTPException(status.HTTP_403_FORBIDDEN, "This profile is private")
                 return self._list(
                     conn,
                     f"{PROFILE_SELECT} JOIN follows f ON p.user_id = f.followee_id "
@@ -295,7 +377,7 @@ class ProfileService(Service):
                 if target["user_id"] == user.id:
                     raise HTTPException(400, "You cannot follow yourself")
                 conn.execute(
-                    "INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)",
+                    "INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                     (user.id, target["user_id"], utc_now()),
                 )
                 # The follower's feed is a query over follows + reviews, so it is up to date immediately.

@@ -36,12 +36,13 @@ class ActivityService(Service):
     def __init__(self, *args, catalog: CatalogService, **kwargs):
         super().__init__(*args, **kwargs)
         self.catalog = catalog  # activity rows point at catalog items, so make sure they exist
+        self.profiles = None  # set in main.py (Profile also depends on this service)
 
     def init_schema(self) -> None:
         self.db.executescript(
             """
             CREATE TABLE IF NOT EXISTS activity (
-                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                id         {id},
                 user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 kind       TEXT NOT NULL CHECK (kind IN ('top4', 'listen')),
                 item_id    TEXT NOT NULL REFERENCES catalog_items(item_id),
@@ -70,6 +71,8 @@ class ActivityService(Service):
             """Called by the player when a logged-in user starts a preview."""
             now = datetime.now(timezone.utc)
             with self.db.connect() as conn:
+                if self.profiles and not self.profiles.shares_listening(conn, user.id):
+                    return  # listening sharing is off: don't collect it at all
                 recent = conn.execute(
                     "SELECT 1 FROM activity WHERE user_id = ? AND kind = 'listen' AND item_id = ? AND created_at > ?",
                     (user.id, listen.item_id, (now - LISTEN_DEDUPE).isoformat()),

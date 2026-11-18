@@ -12,6 +12,7 @@ import ProfilePage from "@/pages/ProfilePage.jsx";
 import EditProfilePage from "@/pages/EditProfilePage.jsx";
 import FriendsPage from "@/pages/FriendsPage.jsx";
 import GenrePage from "@/pages/GenrePage.jsx";
+import PrivacyPage from "@/pages/PrivacyPage.jsx";
 import MonitorPage from "@/pages/MonitorPage.jsx";
 
 function MyProfile() {
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="/search" element={<SearchPage />} />
           <Route path="/item/:itemId" element={<ItemPage />} />
           <Route path="/genre/:slug" element={<GenrePage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/u/:username" element={<ProfilePage />} />
           <Route path="/profile" element={<MyProfile />} />
           <Route

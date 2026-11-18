@@ -2,9 +2,9 @@ import sqlite3
 
 from app import config, manage
 from app.db import Database
-from app.security import CurrentUser, TokenSigner
+from app.security import TokenSigner
 from app.services.auth_service import ensure_users_table
-from tests.test_request_flow import ALBUM, client, register  # noqa: F401
+from tests.test_request_flow import ADMIN_PASSWORD, ALBUM, client, register  # noqa: F401
 
 MONITOR_ROUTES = ["/api/monitor/requests", "/api/monitor/stats"]
 
@@ -12,15 +12,16 @@ MONITOR_ROUTES = ["/api/monitor/requests", "/api/monitor/stats"]
 def login(client, username, password="secret123"):
     response = client.post("/api/auth/login", json={"username": username, "password": password})
     assert response.status_code == 200, response.text
+    client.cookies.clear()  # tests authenticate with explicit headers
     return response.json()
 
 
 def admin(client):
-    return {"Authorization": f"Bearer {login(client, 'replayd_admin', 'replayd_admin')['token']}"}
+    return {"Authorization": f"Bearer {login(client, 'replayd_admin', ADMIN_PASSWORD)['token']}"}
 
 
 def test_test_admin_account_has_a_profile(client):
-    assert login(client, "replayd_admin", "replayd_admin")["user"]["is_admin"] is True
+    assert login(client, "replayd_admin", ADMIN_PASSWORD)["user"]["is_admin"] is True
     # Created in the same transaction as the account, so it exists right away.
     assert client.get("/api/profiles/replayd_admin").status_code == 200
 
@@ -77,5 +78,5 @@ def test_old_database_gets_admin_column(tmp_path):
 
 
 def test_admin_flag_cannot_be_forged(client):
-    forged = TokenSigner("not-the-server-secret").issue(CurrentUser(id=1, username="replayd_admin", is_admin=True))
+    forged = TokenSigner("not-the-server-secret").issue_session("made-up-session")
     assert client.get("/api/monitor/stats", headers={"Authorization": f"Bearer {forged}"}).status_code == 401

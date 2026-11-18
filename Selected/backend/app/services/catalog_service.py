@@ -55,7 +55,7 @@ class CatalogService(Service):
             CREATE TABLE IF NOT EXISTS catalog_tracks (
                 item_id    TEXT PRIMARY KEY REFERENCES catalog_items(item_id),
                 data       TEXT NOT NULL,
-                fetched_at REAL NOT NULL
+                fetched_at {real} NOT NULL
             );
             CREATE TABLE IF NOT EXISTS catalog_featured (
                 list_name TEXT NOT NULL,
@@ -72,11 +72,19 @@ class CatalogService(Service):
     def ensure_item(self, conn: sqlite3.Connection, item: dict) -> None:
         """Make sure a reviewed item exists, using the details the client sent."""
         conn.execute(
-            "INSERT OR IGNORE INTO catalog_items "
+            "INSERT INTO catalog_items "
             "(item_id, item_type, title, artist, album_title, artwork_url, release_date, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
             (item["item_id"], item["item_type"], item["title"], item["artist"], item.get("album_title"),
              item.get("artwork_url"), item.get("release_date"), utc_now()),
+        )
+
+    def remove_rating(self, conn: sqlite3.Connection, item_id: str, rating: int) -> None:
+        """Take one rating back out of an item's average (used when an account is deleted)."""
+        conn.execute(
+            "UPDATE catalog_items SET rating_sum = rating_sum - ?, review_count = review_count - 1, updated_at = ? "
+            "WHERE item_id = ? AND review_count > 0",
+            (rating, utc_now(), item_id),
         )
 
     def record_rating(self, conn: sqlite3.Connection, item_id: str, rating: int) -> None:
@@ -94,7 +102,7 @@ class CatalogService(Service):
             self._upsert_metadata(conn, items)
             conn.execute("DELETE FROM catalog_featured WHERE list_name = ?", (list_name,))
             conn.executemany(
-                "INSERT OR IGNORE INTO catalog_featured (list_name, position, item_id) VALUES (?, ?, ?)",
+                "INSERT INTO catalog_featured (list_name, position, item_id) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                 [(list_name, i, item["item_id"]) for i, item in enumerate(items)],
             )
 
