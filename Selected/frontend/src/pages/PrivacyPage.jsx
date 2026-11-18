@@ -6,7 +6,7 @@ const UPDATED = "November 17, 2026";
 function Section({ title, children }) {
   return (
     <section className="grid gap-2">
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-lg font-bold tracking-tight">{title}</h2>
       <div className="grid gap-2 text-sm leading-relaxed text-muted-foreground [&_strong]:text-foreground">{children}</div>
     </section>
   );
@@ -17,7 +17,7 @@ export default function PrivacyPage() {
   return (
     <article className="mx-auto grid w-full max-w-2xl gap-6 pb-8">
       <header className="grid gap-1">
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+        <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight">
           <ShieldCheck className="size-6 text-primary" />
           Privacy Policy
         </h1>

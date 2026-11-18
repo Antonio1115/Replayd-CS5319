@@ -189,9 +189,16 @@ export default function ItemPage() {
       {item && (
         <>
           {/* Header: artwork, details, and ways to listen. */}
-          <Card>
-            <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-end">
-              <AlbumArt src={item.artwork_url} alt={item.title} size="xl" className="self-center shadow-lg sm:self-auto" />
+          <Card className="relative isolate">
+            {/* The artwork, blurred, as a soft backdrop that fades into the card. */}
+            {item.artwork_url && (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+                <img src={item.artwork_url} alt="" className="size-full scale-125 object-cover opacity-60 blur-3xl saturate-150 dark:opacity-45" />
+                <div className="absolute inset-0 bg-gradient-to-b from-card/10 via-card/55 to-card" />
+              </div>
+            )}
+            <CardContent className="flex flex-col gap-5 sm:flex-row sm:items-end sm:p-6">
+              <AlbumArt src={item.artwork_url} alt={item.title} size="xl" className="self-center shadow-2xl shadow-black/25 sm:self-auto" />
               <div className="grid min-w-0 flex-1 content-end gap-1.5">
                 <Badge variant="secondary" className="capitalize">
                   {item.item_type}
@@ -211,8 +218,8 @@ export default function ItemPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   {item.review_count > 0 ? (
                     <>
+                      <span className="text-2xl leading-none font-black tabular-nums">{item.avg_rating.toFixed(1)}</span>
                       <Stars value={item.avg_rating} />
-                      <span className="font-semibold">{item.avg_rating.toFixed(1)} / 5</span>
                       <span className="text-xs text-muted-foreground">
                         ({item.review_count} review{item.review_count === 1 ? "" : "s"})
                       </span>
@@ -318,7 +325,7 @@ export default function ItemPage() {
             )}
 
             <div className="grid content-start gap-3">
-              <h2 className="text-lg font-semibold">
+              <h2 className="text-lg font-bold tracking-tight">
                 User Reviews
                 {reviews.length > 0 && (
                   <span className="ml-2 text-sm font-normal text-muted-foreground">{reviews.length}</span>

@@ -57,7 +57,7 @@ function JumpBackIn({ username }) {
           <Link
             key={review.item_id}
             to={`/item/${review.item_id}`}
-            className="group flex items-center gap-3 overflow-hidden rounded-md bg-secondary/60 pr-2 outline-none transition-colors hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="group flex items-center gap-3 overflow-hidden rounded-lg bg-card pr-2 shadow-card ring-1 ring-foreground/[0.07] outline-none transition-[box-shadow,background-color] hover:bg-secondary/60 hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             <AlbumArt src={review.artwork_url} alt={review.title} size="sm" className="rounded-none rounded-l-md ring-0 sm:size-14" />
             <span className="line-clamp-2 min-w-0 text-sm font-semibold leading-tight">{review.title}</span>
@@ -157,9 +157,9 @@ export default function HomePage() {
   return (
     <div className="grid gap-6">
       <div className="grid gap-4">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+        <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
           {greeting()}
-          {user && <span className="text-primary">, {user.username}</span>}
+          {user && <span className="text-brand">, {user.username}</span>}
         </h1>
         <SearchBar />
         <FilterChips options={FILTERS} value={filter} onChange={setFilter} label="Show" />

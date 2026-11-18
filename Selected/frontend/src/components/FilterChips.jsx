@@ -16,7 +16,7 @@ export default function FilterChips({ options, value, onChange, label = "Filter"
             className={cn(
               "rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               active
-                ? "bg-primary text-primary-foreground"
+                ? "bg-brand text-primary-foreground shadow-sm shadow-primary/25"
                 : "bg-secondary text-secondary-foreground hover:bg-secondary/70"
             )}
           >

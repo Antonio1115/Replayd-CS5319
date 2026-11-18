@@ -225,7 +225,7 @@ export default function EditProfilePage() {
     </form>
 
     {/* These save on their own, separately from the profile form above. */}
-    <h2 className="mt-4 text-lg font-semibold">Privacy &amp; account</h2>
+    <h2 className="mt-4 text-lg font-bold tracking-tight">Privacy &amp; account</h2>
     <PrivacySettings />
     <AccountSettings />
     </div>

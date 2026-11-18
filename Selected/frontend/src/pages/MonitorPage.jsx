@@ -148,7 +148,7 @@ export default function MonitorPage() {
         </CardContent>
       </Card>
 
-      <h2 className="mt-2 text-lg font-semibold">Recent Requests</h2>
+      <h2 className="mt-2 text-lg font-bold tracking-tight">Recent Requests</h2>
       {requests.length === 0 ? (
         <EmptyState icon={Activity}>No requests yet. Browse around the app and they'll show up here.</EmptyState>
       ) : (

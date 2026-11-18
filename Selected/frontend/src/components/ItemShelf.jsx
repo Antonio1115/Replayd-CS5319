@@ -40,7 +40,7 @@ export function ItemCard({ item, rank, className }) {
   return (
     <div
       className={cn(
-        "group relative grid content-start gap-1.5 rounded-lg p-2 transition-colors hover:bg-secondary/70 has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50",
+        "group relative grid content-start gap-1.5 rounded-lg p-2 transition-colors hover:bg-card hover:shadow-card dark:hover:bg-secondary/70 dark:hover:shadow-none has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50",
         className
       )}
     >
@@ -49,7 +49,7 @@ export function ItemCard({ item, rank, className }) {
           src={item.artwork_url}
           alt={item.title}
           size="fill"
-          className="shadow-sm transition-shadow group-hover:shadow-md"
+          className="shadow-sm transition-[box-shadow,translate] duration-200 group-hover:-translate-y-0.5 group-hover:shadow-lg motion-reduce:transition-none"
         />
         {rank && (
           <span className="absolute left-1.5 top-1.5 rounded-sm bg-background/90 px-1.5 text-xs font-bold tabular-nums text-primary shadow-sm">
