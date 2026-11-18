@@ -66,8 +66,10 @@ class ActivityService(Service):
     def routes(self) -> APIRouter:
         api = APIRouter(prefix="/api/activity", tags=["activity"])
 
+        listen_limit = self.auth.limited(120, 3600, "Too many plays recorded. Try again later.")
+
         @api.post("/listens", status_code=status.HTTP_204_NO_CONTENT)
-        def record_listen(listen: ListenIn, user: CurrentUser = Depends(self.auth.required)):
+        def record_listen(listen: ListenIn, user: CurrentUser = Depends(listen_limit)):
             """Called by the player when a logged-in user starts a preview."""
             now = datetime.now(timezone.utc)
             with self.db.connect() as conn:

@@ -19,6 +19,7 @@ from app.services.feed_service import FeedService
 from app.services.friend_service import FriendService
 from app.services.lastfm_client import LastfmClient
 from app.services.lastfm_service import LastfmService
+from app.services.moderation_service import ModerationService
 from app.services.itunes_client import ITunesClient
 from app.services.profile_service import ProfileService
 from app.services.review_service import ReviewService
@@ -102,18 +103,21 @@ def create_app(
     lastfm_service = LastfmService(db, auth, client=lastfm, signer=auth.signer)
     profiles = ProfileService(db, auth, activity=activity)
     activity.profiles = profiles  # each calls the other: Top 4 activity, and the listening-sharing switch
+    accounts = AuthService(db, auth, profiles=profiles, admin=admin)
+    reviews = ReviewService(db, auth, catalog=catalog, profiles=profiles)
     # Listed in table-dependency order: Postgres only creates a table once the tables it references
     # exist (users first, then catalog_items, then everything that points at them).
     services = [
-        AuthService(db, auth, profiles=profiles, admin=admin),
+        accounts,
         catalog,
         profiles,
         FriendService(db, auth, profiles=profiles, lastfm=lastfm_service),
         activity,
         lastfm_service,
-        ReviewService(db, auth, catalog=catalog, profiles=profiles),
+        reviews,
         FeedService(db, auth, profiles=profiles),
         AccountService(db, auth, catalog=catalog),
+        ModerationService(db, auth, reviews=reviews, accounts=accounts, profiles=profiles, catalog=catalog),
     ]
     for service in services:
         service.init_schema()

@@ -21,3 +21,18 @@ def visible_author_sql(author_col: str) -> str:
 def viewer_params(viewer) -> tuple:
     viewer_id = viewer.id if viewer is not None else None
     return (viewer_id, viewer_id, viewer_id)
+
+
+def visible_review_sql(review: str = "r") -> str:
+    """SQL that is true when the viewer may see this review: it isn't hidden by moderators (authors
+    still see their own), its author isn't suspended, and the author's privacy settings allow it.
+    Takes four `?` parameters: use `review_params(viewer)`."""
+    return (
+        f"({review}.hidden_at IS NULL OR {review}.user_id = ?)"
+        f" AND EXISTS (SELECT 1 FROM users mu WHERE mu.id = {review}.user_id AND mu.suspended_at IS NULL)"
+        f" AND {visible_author_sql(f'{review}.user_id')}"
+    )
+
+
+def review_params(viewer) -> tuple:
+    return (viewer.id if viewer is not None else None, *viewer_params(viewer))

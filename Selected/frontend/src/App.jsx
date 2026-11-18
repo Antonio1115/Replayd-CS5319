@@ -14,6 +14,7 @@ import FriendsPage from "@/pages/FriendsPage.jsx";
 import GenrePage from "@/pages/GenrePage.jsx";
 import PrivacyPage from "@/pages/PrivacyPage.jsx";
 import MonitorPage from "@/pages/MonitorPage.jsx";
+import ModerationPage from "@/pages/ModerationPage.jsx";
 
 function MyProfile() {
   const { user, loading } = useAuth();
@@ -66,6 +67,14 @@ export default function App() {
             element={
               <RequireAdmin>
                 <MonitorPage />
+              </RequireAdmin>
+            }
+          />
+          <Route
+            path="/moderation"
+            element={
+              <RequireAdmin>
+                <ModerationPage />
               </RequireAdmin>
             }
           />

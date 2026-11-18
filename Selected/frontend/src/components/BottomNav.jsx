@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Activity, House, Search, User, Users } from "lucide-react";
+import { Activity, House, Search, ShieldCheck, User, Users } from "lucide-react";
 import { useAuth } from "@/auth.jsx";
 import { cn } from "@/lib/utils";
 
@@ -8,10 +8,11 @@ export const navItems = [
   { to: "/search", label: "Search", Icon: Search },
   { to: "/friends", label: "Friends", Icon: Users, authOnly: true },
   { to: "/profile", label: "Profile", Icon: User },
+  { to: "/moderation", label: "Moderation", Icon: ShieldCheck, adminOnly: true },
   { to: "/monitor", label: "Monitor", Icon: Activity, adminOnly: true },
 ];
 
-/** Nav links the current user may see. Friends needs an account; the Server Monitor is for admins. */
+/** Nav links the current user may see. Friends needs an account; Moderation and the Server Monitor are for admins. */
 export function useNavItems() {
   const { user, isAdmin } = useAuth();
   return navItems.filter((item) => (!item.adminOnly || isAdmin) && (!item.authOnly || user));

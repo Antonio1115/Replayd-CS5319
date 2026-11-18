@@ -18,7 +18,7 @@ PROFILE_SELECT = """
 SELECT p.user_id, p.username, p.display_name, p.bio, p.favorite_albums,
        (SELECT COUNT(*) FROM follows WHERE followee_id = p.user_id) AS followers_count,
        (SELECT COUNT(*) FROM follows WHERE follower_id = p.user_id) AS following_count,
-       (SELECT COUNT(*) FROM reviews WHERE user_id = p.user_id)     AS review_count,
+       (SELECT COUNT(*) FROM reviews WHERE user_id = p.user_id AND hidden_at IS NULL) AS review_count,
        (SELECT COUNT(*) FROM friendships
          WHERE status = 'accepted' AND p.user_id IN (user_low, user_high)) AS friends_count,
        p.last_active_at, p.created_at, p.private_profile, p.share_listening, p.discoverable
@@ -137,6 +137,12 @@ class ProfileService(Service):
             if not self.db.has_column("profiles", column):
                 with self.db.connect() as conn:
                     conn.execute(f"ALTER TABLE profiles ADD COLUMN {column} {definition}")
+
+    def reset_content(self, conn: sqlite3.Connection, user_id: int) -> None:
+        """Clear what a person wrote about themselves: display name (back to the username), bio and
+        picture. Called by the Moderation service."""
+        conn.execute("UPDATE profiles SET display_name = username, bio = '' WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM profile_avatars WHERE user_id = ?", (user_id,))
 
     def shares_listening(self, conn: sqlite3.Connection, user_id: int) -> bool:
         """Whether to record this user's in-app listening. Called by ActivityService."""
@@ -261,14 +267,19 @@ class ProfileService(Service):
             with self.db.read() as conn:
                 return self._list(
                     conn,
-                    f"{PROFILE_SELECT} WHERE p.discoverable = 1 "
+                    f"{PROFILE_SELECT} WHERE p.discoverable = 1 AND NOT EXISTS "
+                    "(SELECT 1 FROM users su WHERE su.id = p.user_id AND su.suspended_at IS NOT NULL) "
                     "AND (lower(p.username) LIKE lower(?) OR lower(p.display_name) LIKE lower(?)) "
                     "ORDER BY followers_count DESC, p.username LIMIT 20",
                     (pattern, pattern),
                 )
 
+        edit_limit = self.auth.limited(30, 3600, "You've changed your profile a lot. Try again later.")
+        avatar_limit = self.auth.limited(10, 3600, "You've changed your picture a lot. Try again later.")
+        follow_limit = self.auth.limited(60, 3600, "You're following people too fast. Try again later.")
+
         @api.put("/me")
-        def update_me(update: ProfileUpdate, user: CurrentUser = Depends(self.auth.required)):
+        def update_me(update: ProfileUpdate, user: CurrentUser = Depends(edit_limit)):
             favorites = [f.model_dump() for f in update.favorite_albums]
             if len({f["item_id"] for f in favorites}) != len(favorites):
                 raise HTTPException(422, "Favorite albums must be unique")
@@ -294,7 +305,7 @@ class ProfileService(Service):
             return {key: bool(row[key]) for key in PRIVACY_COLUMNS}
 
         @api.put("/me/privacy")
-        def update_privacy(settings: PrivacySettings, user: CurrentUser = Depends(self.auth.required)):
+        def update_privacy(settings: PrivacySettings, user: CurrentUser = Depends(edit_limit)):
             with self.db.connect() as conn:
                 self._get_row(conn, user.username)
                 conn.execute(
@@ -304,7 +315,7 @@ class ProfileService(Service):
             return settings.model_dump()
 
         @api.put("/me/avatar")
-        def upload_avatar(upload: AvatarUpload, user: CurrentUser = Depends(self.auth.required)):
+        def upload_avatar(upload: AvatarUpload, user: CurrentUser = Depends(avatar_limit)):
             content_type, data = decode_avatar(upload.image)
             with self.db.connect() as conn:
                 self._get_row(conn, user.username)
@@ -342,7 +353,15 @@ class ProfileService(Service):
         @api.get("/{username}")
         def get_profile(username: str, viewer: CurrentUser | None = Depends(self.auth.optional)):
             with self.db.read() as conn:
-                return self._serialize(conn, self._get_row(conn, username), viewer)
+                row = self._get_row(conn, username)
+                suspended = conn.execute(
+                    "SELECT suspended_at FROM users WHERE id = ?", (row["user_id"],)
+                ).fetchone()["suspended_at"]
+                if suspended and not (viewer and viewer.is_admin):
+                    raise HTTPException(status.HTTP_404_NOT_FOUND, "This account isn't available")
+                data = self._serialize(conn, row, viewer)
+                data["suspended"] = bool(suspended)
+                return data
 
         @api.get("/{username}/followers")
         def followers(username: str, viewer: CurrentUser | None = Depends(self.auth.optional)):
@@ -371,7 +390,7 @@ class ProfileService(Service):
                 )
 
         @api.post("/{username}/follow")
-        def follow(username: str, user: CurrentUser = Depends(self.auth.required)):
+        def follow(username: str, user: CurrentUser = Depends(follow_limit)):
             with self.db.connect() as conn:
                 target = self._get_row(conn, username)
                 if target["user_id"] == user.id:

@@ -10,6 +10,7 @@ from app.security import (
     SESSION_TTL_SECONDS,
     CurrentUser,
     RateLimiter,
+    client_ip,
     hash_password,
     hash_session_id,
     needs_rehash,
@@ -62,9 +63,14 @@ def ensure_users_table(db: Database) -> None:
         CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
         """
     )
-    if not db.has_column("users", "is_admin"):
-        with db.connect() as conn:
-            conn.execute("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0")
+    for column, definition in (
+        ("is_admin", "INTEGER NOT NULL DEFAULT 0"),
+        ("suspended_at", "TEXT"),  # set by moderators; suspended accounts can't log in
+        ("suspended_reason", "TEXT"),
+    ):
+        if not db.has_column("users", column):
+            with db.connect() as conn:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
 
 
 def set_admin(db: Database, username: str, is_admin: bool) -> bool:
@@ -81,11 +87,6 @@ def set_admin(db: Database, username: str, is_admin: bool) -> bool:
 def list_admins(db: Database) -> list[str]:
     with db.read() as conn:
         return [r["username"] for r in conn.execute("SELECT username FROM users WHERE is_admin = 1 ORDER BY username")]
-
-
-def client_ip(request: Request) -> str:
-    # Behind a hosting proxy, run uvicorn with --proxy-headers so this is the visitor's address.
-    return request.client.host if request.client else "unknown"
 
 
 class AuthService(Service):
@@ -120,6 +121,19 @@ class AuthService(Service):
             ).fetchone()["id"]
             # Same transaction as a normal sign-up: the account and its profile exist together.
             self.profiles.create_profile(conn, user_id, username, created_at)
+
+    # ---- called directly by the Moderation service, inside its transaction --------------
+
+    @staticmethod
+    def set_suspended(conn, user_id: int, reason: str | None) -> None:
+        """Suspend an account (with a reason) or lift the suspension (reason None). Suspending also
+        ends every session, so the person is logged out everywhere at once."""
+        conn.execute(
+            "UPDATE users SET suspended_at = ?, suspended_reason = ? WHERE id = ?",
+            (utc_now() if reason is not None else None, reason, user_id),
+        )
+        if reason is not None:
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
     # ---- sessions ----------------------------------------------------------------------
 
@@ -191,12 +205,15 @@ class AuthService(Service):
                                 headers={"Retry-After": str(wait)})
         with self.db.connect() as conn:
             row = conn.execute(
-                "SELECT id, username, is_admin, password_hash FROM users WHERE lower(username) = lower(?)", (username,)
+                "SELECT id, username, is_admin, password_hash, suspended_at FROM users WHERE lower(username) = lower(?)",
+                (username,),
             ).fetchone()
             if row is None or not verify_password(password, row["password_hash"]):
                 self.login_attempts.hit(account_key)
                 self.login_attempts_by_ip.hit(ip)
                 raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username or password")
+            if row["suspended_at"]:
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "This account has been suspended.")
             if needs_rehash(row["password_hash"]):  # upgrade older, weaker hashes while we have the password
                 conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(password), row["id"]))
             self.login_attempts.reset(account_key)

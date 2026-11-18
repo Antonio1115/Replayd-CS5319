@@ -24,6 +24,8 @@ SERVICE_BY_PREFIX = {
     "activity": "activity",
     "lastfm": "lastfm",
     "account": "account",
+    "reports": "moderation",
+    "moderation": "moderation",
 }
 
 

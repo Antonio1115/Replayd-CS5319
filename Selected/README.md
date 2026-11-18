@@ -244,8 +244,16 @@ so a change takes effect immediately.
   `X-Requested-With: replayd`, which other websites can't add to a request. API clients may send
   `Authorization: Bearer <token>` instead.
 - **Rate limits**: 5 failed logins per username and computer, and 20 per computer, every 15 minutes; 10 new
-  accounts per computer per hour. Limited requests get `429` with `Retry-After`. The counters are kept in
-  memory, so run one server process, or move them to a shared store such as Redis when scaling out.
+  accounts per computer per hour. Each account may post 20 reviews per 10 minutes and, per hour, send 30
+  friend requests, follow 60 people, send 20 reports, change their profile or privacy 30 times, change
+  their picture 10 times and record 120 plays. Each visitor may search 30 times a minute. Limited
+  requests get `429` with `Retry-After`. The counters are kept in memory, so run one server process, or
+  move them to a shared store such as Redis when scaling out.
+- **iTunes budget**: Apple allows about 20 Search API calls a minute per server, so all visitors share a
+  budget of 18. Searches are cached in the database for a day (`search_cache`), so repeat searches
+  don't use it. If the budget is spent, or Apple answers 403/429 (then Replayd stops asking for a
+  minute), a search gets an older cached result if there is one, otherwise `503` with `Retry-After`.
+  The home page charts use a different Apple feed and don't count.
 - **Security headers** on every response: a Content Security Policy that only runs Replayd's own scripts
   (images and audio may come from Apple and Last.fm over HTTPS), `X-Frame-Options: DENY`,
   `X-Content-Type-Options: nosniff`, a strict referrer policy, and `Strict-Transport-Security` over HTTPS.
@@ -269,6 +277,24 @@ so a change takes effect immediately.
   and sessions go with it.
 - The **Privacy Policy** page (`/privacy`) explains all of this in plain language and is linked from
   sign-up and Settings. Have it reviewed before a public launch.
+
+### Moderation
+
+- **Reporting**: the "…" menu on any review or profile has **Report**, with a reason (spam, harassment,
+  hate, sexual content, violence, impersonation, other) and an optional note. Reporting the same thing
+  twice keeps one open report; you can't report yourself.
+- **Moderation page** (`/moderation`, admins only) shows open reports grouped by what they're about,
+  most-reported first, with a preview and reporters' notes. From there, or from the "…" menu, an admin can:
+  - **Hide a review**: it disappears for everyone except its author (who sees it marked as hidden) and
+    stops counting toward the album's rating. Can be undone.
+  - **Suspend an account**: logs them out everywhere and blocks login; their profile, reviews and
+    activity disappear and their ratings stop counting. Can be undone. Admins can't be suspended.
+  - **Reset a profile**: clears the display name, bio and picture.
+  - **Dismiss** the reports if nothing's wrong.
+- Every action is recorded in the **moderation log** (who, what, when, why), and the **Hidden &
+  suspended** tab lists everything that can be undone.
+- Hiding and suspending go through `catalog.recompute_rating`, which rebuilds an album's average from the
+  reviews that still count, in the same transaction as the action. Account deletion uses it too.
 
 ### Deployment checklist
 
@@ -296,14 +322,15 @@ locally), with foreign keys between tables.
 
 | Component             | Owns tables                                       | Calls directly                                              |
 | --------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
-| Authentication        | `users` (including `is_admin`)                    | Profile (`create_profile`)                                  |
+| Authentication        | `users` (including `is_admin`, `suspended_at`), `sessions` | Profile (`create_profile`)                                  |
 | User Profile          | `profiles`, `follows`, `profile_avatars`          | Activity (`record`, for new Top 4 albums)                   |
 | Rating & Review       | `reviews`                                         | Catalog (`ensure_item`, `record_rating`), Profile (`touch_activity`, `avatar_urls`) |
-| Music Catalog         | `catalog_items`, `catalog_featured`, `catalog_tracks` | iTunes Search API, Apple Music charts                       |
+| Music Catalog         | `catalog_items`, `catalog_featured`, `catalog_tracks`, `search_cache` | iTunes Search API, Apple Music charts                       |
 | Social Feed           | — (reads `reviews` and `follows`)                 | Profile (`avatar_urls`)                                     |
 | Friends               | `friendships`                                     | Profile (`user_id`, `avatar_urls`), Last.fm (`listening_for`); reads `reviews`, `activity` |
 | Last.fm               | `lastfm_links`                                    | Last.fm API (sign-in, recent tracks); reads `friendships`   |
 | Activity              | `activity`                                        | Catalog (`ensure_item`)                                     |
+| Moderation            | `reports`, `moderation_actions`                   | Review (`get`, `set_hidden`), Auth (`set_suspended`), Profile (`reset_content`), Catalog (`recompute_rating`) |
 
 Connectors:
 - **HTTP/JSON (request/response)**: React client → each service's REST routes. The response is sent
@@ -374,6 +401,7 @@ backend/
       friend_service.py     friend requests, friendships, and the friend activity feed
       activity_service.py   Top 4 additions and played previews, shown to friends
       account_service.py    download my data, delete my account
+      moderation_service.py reports, hiding reviews, suspending accounts, moderation log
       privacy.py            who can see whose reviews and activity
       lastfm_client.py      Last.fm API client (sign-in, recent tracks)
       lastfm_service.py     Last.fm connections and friends' listening
@@ -387,5 +415,5 @@ frontend/
     components/ui/          shadcn/ui components (generated by the shadcn CLI)
     components/             app components built on shadcn (review card, stars, nav…)
     player.jsx              preview player shared by every page
-    pages/                  Login, Home, Search, Genre, Item, Profile, Edit Profile, Friends, Monitor, Privacy
+    pages/                  Login, Home, Search, Genre, Item, Profile, Edit Profile, Friends, Moderation, Monitor, Privacy
 ```

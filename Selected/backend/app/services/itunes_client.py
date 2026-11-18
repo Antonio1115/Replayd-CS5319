@@ -1,9 +1,24 @@
 import re
+import time
 from typing import Any
 
 import httpx
 
 from app.config import CHARTS_BASE_URL, ITUNES_BASE_URL
+from app.security import RateLimiter
+
+# Apple allows roughly 20 Search API calls a minute per server. Stay under that, shared by every
+# visitor, and if Apple still answers 403/429 stop asking for a minute.
+SEARCH_BUDGET_PER_MINUTE = 18
+COOL_DOWN_SECONDS = 60
+
+
+class ITunesBusy(Exception):
+    """Out of request budget, or Apple asked us to back off. `retry_after` is in seconds."""
+
+    def __init__(self, retry_after: int):
+        super().__init__(f"iTunes is busy; retry in {retry_after}s")
+        self.retry_after = retry_after
 
 
 def _artwork(url: str | None) -> str | None:
@@ -93,32 +108,47 @@ def normalize_genre_chart(entry: dict[str, Any], kind: str) -> dict[str, Any] | 
 
 class ITunesClient:
     def __init__(
-        self, base_url: str = ITUNES_BASE_URL, charts_url: str = CHARTS_BASE_URL, timeout: float = 8.0
+        self, base_url: str = ITUNES_BASE_URL, charts_url: str = CHARTS_BASE_URL, timeout: float = 8.0,
+        budget_per_minute: int = SEARCH_BUDGET_PER_MINUTE, transport: httpx.AsyncBaseTransport | None = None,
     ):
         self._base_url = base_url
         self._charts_url = charts_url
         self._timeout = timeout
+        self._transport = transport
         self._client: httpx.AsyncClient | None = None
+        self._budget = RateLimiter(budget_per_minute, 60)
+        self._cool_down_until = 0.0
 
     def _http(self) -> httpx.AsyncClient:
         if self._client is None:
-            self._client = httpx.AsyncClient(base_url=self._base_url, timeout=self._timeout)
+            self._client = httpx.AsyncClient(base_url=self._base_url, timeout=self._timeout, transport=self._transport)
         return self._client
 
-    async def search(self, term: str, entity: str, limit: int) -> list[dict[str, Any]]:
-        response = await self._http().get(
-            "/search", params={"term": term, "media": "music", "entity": entity, "limit": limit}
-        )
+    async def _rate_limited_get(self, path: str, params: dict) -> list[dict[str, Any]]:
+        """GET from the Search API within the shared budget. Raises ITunesBusy instead of calling
+        Apple when the budget is spent or Apple recently told us to slow down."""
+        if (wait := self._cool_down_until - time.monotonic()) > 0:
+            raise ITunesBusy(int(wait) + 1)
+        if wait := self._budget.retry_after("itunes"):
+            raise ITunesBusy(wait)
+        self._budget.hit("itunes")
+        response = await self._http().get(path, params=params)
+        if response.status_code in (403, 429):
+            self._cool_down_until = time.monotonic() + COOL_DOWN_SECONDS
+            raise ITunesBusy(COOL_DOWN_SECONDS)
         response.raise_for_status()
         return response.json().get("results", [])
+
+    async def search(self, term: str, entity: str, limit: int) -> list[dict[str, Any]]:
+        return await self._rate_limited_get(
+            "/search", {"term": term, "media": "music", "entity": entity, "limit": limit}
+        )
 
     async def lookup(self, itunes_id: str, entity: str | None = None) -> list[dict[str, Any]]:
         params = {"id": itunes_id}
         if entity:
             params.update(entity=entity, limit=200)
-        response = await self._http().get("/lookup", params=params)
-        response.raise_for_status()
-        return response.json().get("results", [])
+        return await self._rate_limited_get("/lookup", params)
 
     async def top_chart(self, kind: str, limit: int = 20) -> list[dict[str, Any]]:
         """Current most-played albums or songs in the US store, already normalized."""
