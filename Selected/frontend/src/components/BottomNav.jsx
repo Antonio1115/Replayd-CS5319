@@ -1,19 +1,20 @@
 import { NavLink } from "react-router-dom";
-import { Activity, House, Search, User } from "lucide-react";
+import { Activity, House, Search, User, Users } from "lucide-react";
 import { useAuth } from "@/auth.jsx";
 import { cn } from "@/lib/utils";
 
 export const navItems = [
   { to: "/", label: "Home", Icon: House, end: true },
   { to: "/search", label: "Search", Icon: Search },
+  { to: "/friends", label: "Friends", Icon: Users, authOnly: true },
   { to: "/profile", label: "Profile", Icon: User },
   { to: "/monitor", label: "Monitor", Icon: Activity, adminOnly: true },
 ];
 
-/** Nav links the current user may see. The Server Monitor is for admins only. */
+/** Nav links the current user may see. Friends needs an account; the Server Monitor is for admins. */
 export function useNavItems() {
-  const { isAdmin } = useAuth();
-  return navItems.filter((item) => !item.adminOnly || isAdmin);
+  const { user, isAdmin } = useAuth();
+  return navItems.filter((item) => (!item.adminOnly || isAdmin) && (!item.authOnly || user));
 }
 
 /** Tab bar for phones. On wider screens the same links are in the top bar. */

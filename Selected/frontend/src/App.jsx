@@ -10,6 +10,7 @@ import SearchPage from "@/pages/SearchPage.jsx";
 import ItemPage from "@/pages/ItemPage.jsx";
 import ProfilePage from "@/pages/ProfilePage.jsx";
 import EditProfilePage from "@/pages/EditProfilePage.jsx";
+import FriendsPage from "@/pages/FriendsPage.jsx";
 import GenrePage from "@/pages/GenrePage.jsx";
 import MonitorPage from "@/pages/MonitorPage.jsx";
 
@@ -47,6 +48,14 @@ export default function App() {
             element={
               <RequireAuth>
                 <EditProfilePage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/friends"
+            element={
+              <RequireAuth>
+                <FriendsPage />
               </RequireAuth>
             }
           />

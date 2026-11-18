@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/api.js";
+import { useAuth } from "@/auth.jsx";
 
 /*
  * App-wide preview player. It plays the 30-second iTunes previews with a plain <audio> element and
@@ -10,6 +11,7 @@ import { api } from "@/api.js";
 const PlayerContext = createContext(null);
 
 export function PlayerProvider({ children }) {
+  const { user } = useAuth();
   const audio = useMemo(() => new Audio(), []);
   const [queue, setQueue] = useState([]);
   const [index, setIndex] = useState(0);
@@ -62,6 +64,10 @@ export function PlayerProvider({ children }) {
     audio.src = track.preview_url;
     audio
       .play()
+      .then(() => {
+        // Friends see what you listen to (best effort; playback doesn't depend on it).
+        if (user && !cancelled) api.recordListen(track).catch(() => {});
+      })
       .catch((err) => {
         if (cancelled) return;
         // Autoplay can be blocked until the user clicks something; the play button still works.

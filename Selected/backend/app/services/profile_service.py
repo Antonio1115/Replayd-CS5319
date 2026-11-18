@@ -19,6 +19,8 @@ SELECT p.user_id, p.username, p.display_name, p.bio, p.favorite_albums,
        (SELECT COUNT(*) FROM follows WHERE followee_id = p.user_id) AS followers_count,
        (SELECT COUNT(*) FROM follows WHERE follower_id = p.user_id) AS following_count,
        (SELECT COUNT(*) FROM reviews WHERE user_id = p.user_id)     AS review_count,
+       (SELECT COUNT(*) FROM friendships
+         WHERE status = 'accepted' AND p.user_id IN (user_low, user_high)) AS friends_count,
        p.last_active_at, p.created_at
 FROM profiles p
 """
@@ -76,6 +78,11 @@ class ProfileUpdate(BaseModel):
 class ProfileService(Service):
     name = "profile"
 
+    def __init__(self, *args, activity=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Direct dependency: adding an album to your Top 4 is recorded as friend activity.
+        self.activity = activity
+
     def init_schema(self) -> None:
         self.db.executescript(
             """
@@ -114,6 +121,13 @@ class ProfileService(Service):
             (user_id, username, username, created_at),
         )
 
+    def user_id(self, conn: sqlite3.Connection, username: str) -> int:
+        """Id of the user with this username. Called by FriendService."""
+        row = conn.execute("SELECT user_id FROM profiles WHERE username = ?", (username,)).fetchone()
+        if row is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Profile not found")
+        return row["user_id"]
+
     def touch_activity(self, conn: sqlite3.Connection, user_id: int, at: str) -> None:
         """Called by ReviewService inside its review transaction."""
         conn.execute("UPDATE profiles SET last_active_at = ? WHERE user_id = ?", (at, user_id))
@@ -150,7 +164,24 @@ class ProfileService(Service):
                 "SELECT 1 FROM follows WHERE follower_id = ? AND followee_id = ?", (viewer.id, row["user_id"])
             ).fetchone()
         )
+        data["friendship"] = self._friendship(conn, viewer, row["user_id"])
         return data
+
+    @staticmethod
+    def _friendship(conn: sqlite3.Connection, viewer: CurrentUser | None, other_id: int) -> str:
+        """The viewer's friendship with this user: 'friends', 'outgoing' (request sent), 'incoming'
+        (request received) or 'none'. A read of the Friend service's table, which the shared database allows."""
+        if viewer is None or viewer.id == other_id:
+            return "none"
+        row = conn.execute(
+            "SELECT status, requested_by FROM friendships WHERE user_low = ? AND user_high = ?",
+            (min(viewer.id, other_id), max(viewer.id, other_id)),
+        ).fetchone()
+        if row is None:
+            return "none"
+        if row["status"] == "accepted":
+            return "friends"
+        return "outgoing" if row["requested_by"] == viewer.id else "incoming"
 
     def _list(self, conn: sqlite3.Connection, sql: str, params: tuple) -> list[dict]:
         rows = conn.execute(sql, params).fetchall()
@@ -180,7 +211,13 @@ class ProfileService(Service):
             if len({f["item_id"] for f in favorites}) != len(favorites):
                 raise HTTPException(422, "Favorite albums must be unique")
             with self.db.connect() as conn:
-                self._get_row(conn, user.username)
+                before = self._get_row(conn, user.username)
+                old_ids = {f["item_id"] for f in json.loads(before["favorite_albums"])}
+                if self.activity:
+                    # Same transaction: the new Top 4 and the friend activity it creates commit together.
+                    for favorite in favorites:
+                        if favorite["item_id"] not in old_ids:
+                            self.activity.record(conn, user.id, "top4", {**favorite, "item_type": "album"})
                 conn.execute(
                     "UPDATE profiles SET display_name = ?, bio = ?, favorite_albums = ? WHERE user_id = ?",
                     (update.display_name.strip() or user.username, update.bio.strip(), json.dumps(favorites), user.id),

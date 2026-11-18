@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import AlbumArt from "@/components/AlbumArt.jsx";
+import FriendButton from "@/components/FriendButton.jsx";
+import ListeningCard from "@/components/ListeningCard.jsx";
 import ReviewCard from "@/components/ReviewCard.jsx";
 import UserAvatar from "@/components/UserAvatar.jsx";
 import { EmptyState, ErrorAlert, ListSkeleton } from "@/components/PageStates.jsx";
@@ -99,7 +101,8 @@ export default function ProfilePage() {
               {profile.bio && <p className="mt-1 whitespace-pre-wrap">{profile.bio}</p>}
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
+            <Stat value={profile.friends_count} label="Friends" />
             <Stat value={profile.followers_count} label="Followers" />
             <Stat value={profile.following_count} label="Following" />
             <Stat value={profile.review_count} label="Reviews" />
@@ -112,18 +115,32 @@ export default function ProfilePage() {
               </Link>
             </Button>
           ) : user ? (
-            <Button
-              variant={profile.is_following ? "outline" : "default"}
-              size="lg"
-              onClick={toggleFollow}
-              disabled={busy}
-            >
-              {profile.is_following ? <UserCheck data-icon="inline-start" /> : <UserPlus data-icon="inline-start" />}
-              {profile.is_following ? "Following" : "Follow"}
-            </Button>
+            <div className="grid gap-2">
+              <FriendButton
+                username={profile.username}
+                status={profile.friendship}
+                onError={setActionError}
+                onChange={(friendship) =>
+                  setProfile((p) => ({
+                    ...p,
+                    friendship,
+                    friends_count: p.friends_count + (friendship === "friends" ? 1 : p.friendship === "friends" ? -1 : 0),
+                  }))
+                }
+              />
+              <Button
+                variant={profile.is_following ? "outline" : "default"}
+                size="lg"
+                onClick={toggleFollow}
+                disabled={busy}
+              >
+                {profile.is_following ? <UserCheck data-icon="inline-start" /> : <UserPlus data-icon="inline-start" />}
+                {profile.is_following ? "Following" : "Follow"}
+              </Button>
+            </div>
           ) : (
             <Button asChild variant="secondary" size="lg">
-              <Link to="/login">Log in to follow</Link>
+              <Link to="/login">Log in to add friends or follow</Link>
             </Button>
           )}
           {actionError && <ErrorAlert>{actionError}</ErrorAlert>}
@@ -131,6 +148,7 @@ export default function ProfilePage() {
       </Card>
 
       <div className="grid content-start gap-4">
+      <ListeningCard username={profile.username} isMe={profile.is_me} />
       <h2 className="mt-2 text-lg font-semibold lg:mt-0">{whose} Top 4 Albums</h2>
       <div className="grid grid-cols-4 gap-2 sm:gap-3">
         {[0, 1, 2, 3].map((i) => {

@@ -12,6 +12,8 @@ iTunes catalog, follow other listeners, and browse their reviews in a home feed.
 - 1–5 star ratings with written reviews
 - Home page with recent reviews and a feed from people you follow
 - Profiles with a profile picture, review history, a Top 4 albums display, and follower/following counts
+- Mutual friends with a friend activity feed of reviews, Top 4 changes and played previews (Client-Server build)
+- Last.fm connection to share what you're listening to, including on Spotify, with friends (Client-Server build)
 
 ## Repository layout
 

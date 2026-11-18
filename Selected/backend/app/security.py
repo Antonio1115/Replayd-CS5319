@@ -48,6 +48,22 @@ class TokenSigner:
     def _sign(self, body: str) -> str:
         return _b64encode(hmac.new(self._secret, body.encode(), hashlib.sha256).digest())
 
+    def sign_claims(self, claims: dict, ttl_seconds: int) -> str:
+        """Sign a small payload that expires, e.g. the 'state' that ties a Last.fm sign-in back to a
+        Replayd user. These never contain "uid"/"usr", so they can't be used as login tokens."""
+        body = _b64encode(json.dumps({**claims, "exp": int(time.time()) + ttl_seconds}).encode())
+        return f"{body}.{self._sign(body)}"
+
+    def read_claims(self, token: str) -> dict | None:
+        body, _, signature = token.partition(".")
+        if not signature or not hmac.compare_digest(signature, self._sign(body)):
+            return None
+        try:
+            claims = json.loads(_b64decode(body))
+            return claims if claims["exp"] >= time.time() else None
+        except (ValueError, KeyError, TypeError):
+            return None
+
     def issue(self, user: CurrentUser) -> str:
         claims = {"uid": user.id, "usr": user.username, "adm": user.is_admin, "exp": int(time.time()) + self._ttl}
         body = _b64encode(json.dumps(claims).encode())

@@ -11,9 +11,13 @@ from app import config
 from app.db import Database
 from app.monitor import install_monitor
 from app.security import AuthGuard, TokenSigner
+from app.services.activity_service import ActivityService
 from app.services.auth_service import AuthService
 from app.services.catalog_service import CatalogService
 from app.services.feed_service import FeedService
+from app.services.friend_service import FriendService
+from app.services.lastfm_client import LastfmClient
+from app.services.lastfm_service import LastfmService
 from app.services.itunes_client import ITunesClient
 from app.services.profile_service import ProfileService
 from app.services.review_service import ReviewService
@@ -41,6 +45,7 @@ def create_app(
     secret: str | None = None,
     itunes: ITunesClient | None = None,
     preload_charts: bool | None = None,
+    lastfm: LastfmClient | None = None,
 ) -> FastAPI:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -50,7 +55,6 @@ def create_app(
 
     # Services are wired to each other directly. ReviewService, for example,
     # holds references to CatalogService and ProfileService and calls them.
-    profiles = ProfileService(db, auth)
     catalog = CatalogService(
         db,
         auth,
@@ -58,12 +62,19 @@ def create_app(
         seed_path=config.SEED_CATALOG,
         preload_charts=config.PRELOAD_CHARTS if preload_charts is None else preload_charts,
     )
+    activity = ActivityService(db, auth, catalog=catalog)
+    lastfm = lastfm or LastfmClient(config.LASTFM_API_KEY, config.LASTFM_SHARED_SECRET)
+    lastfm_service = LastfmService(db, auth, client=lastfm, signer=auth.signer)
+    profiles = ProfileService(db, auth, activity=activity)
     # Profile goes first so its tables exist before Auth creates the test admin's profile.
     services = [
         profiles,
+        catalog,
+        activity,
+        lastfm_service,
+        FriendService(db, auth, profiles=profiles, lastfm=lastfm_service),
         AuthService(db, auth, profiles=profiles),
         ReviewService(db, auth, catalog=catalog, profiles=profiles),
-        catalog,
         FeedService(db, auth, profiles=profiles),
     ]
     for service in services:
@@ -78,6 +89,7 @@ def create_app(
             task.cancel()
         await asyncio.gather(*startup_tasks, return_exceptions=True)
         await itunes.close()
+        await lastfm.close()
 
     app = FastAPI(title="Replayd — Client-Server Architecture", lifespan=lifespan)
 

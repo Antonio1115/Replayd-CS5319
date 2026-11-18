@@ -9,10 +9,14 @@ __pycache__/
 *.db-wal
 *.db-shm
 .replayd_secret
+.env
+.env.*
+!.env.example
 
 # Node
 node_modules/
 dist/
+.vite/
 
 # Editors / OS
 .vscode/

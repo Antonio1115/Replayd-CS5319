@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import AlbumArt from "@/components/AlbumArt.jsx";
+import LastfmSettings from "@/components/LastfmSettings.jsx";
 import UserAvatar from "@/components/UserAvatar.jsx";
 import { ErrorAlert, ListSkeleton } from "@/components/PageStates.jsx";
 
@@ -144,6 +145,7 @@ export default function EditProfilePage() {
       <h1 className="text-xl font-bold">Edit Profile</h1>
 
       <AvatarEditor />
+      <LastfmSettings />
 
       <Card>
         <CardContent className="grid gap-4">

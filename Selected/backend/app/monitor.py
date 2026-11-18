@@ -20,6 +20,9 @@ SERVICE_BY_PREFIX = {
     "reviews": "review",
     "catalog": "catalog",
     "feed": "feed",
+    "friends": "friends",
+    "activity": "activity",
+    "lastfm": "lastfm",
 }
 
 

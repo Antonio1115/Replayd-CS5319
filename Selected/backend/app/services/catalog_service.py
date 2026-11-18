@@ -72,10 +72,11 @@ class CatalogService(Service):
     def ensure_item(self, conn: sqlite3.Connection, item: dict) -> None:
         """Make sure a reviewed item exists, using the details the client sent."""
         conn.execute(
-            "INSERT OR IGNORE INTO catalog_items (item_id, item_type, title, artist, artwork_url, release_date, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (item["item_id"], item["item_type"], item["title"], item["artist"], item.get("artwork_url"),
-             item.get("release_date"), utc_now()),
+            "INSERT OR IGNORE INTO catalog_items "
+            "(item_id, item_type, title, artist, album_title, artwork_url, release_date, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (item["item_id"], item["item_type"], item["title"], item["artist"], item.get("album_title"),
+             item.get("artwork_url"), item.get("release_date"), utc_now()),
         )
 
     def record_rating(self, conn: sqlite3.Connection, item_id: str, rating: int) -> None:
