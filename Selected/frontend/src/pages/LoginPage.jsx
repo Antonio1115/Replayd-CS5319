@@ -32,12 +32,20 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-[calc(100vh-2rem)] place-items-center">
+    <div className="relative isolate grid min-h-[calc(100vh-2rem)] place-items-center">
+      {/* Soft purple glow behind the form. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,var(--color-primary)_0%,transparent_60%)] opacity-20 dark:opacity-30"
+      />
       <div className="grid w-full max-w-sm justify-items-center gap-6">
-        <div className="grid size-36 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg ring-8 ring-secondary">
-          <div className="grid justify-items-center gap-1">
-            <Disc3 className="size-10" />
-            <span className="text-2xl font-bold tracking-tight">Replayd</span>
+        <div className="grid justify-items-center gap-3 text-center">
+          <div className="grid size-28 place-items-center rounded-full bg-brand text-primary-foreground shadow-xl shadow-primary/30 ring-8 ring-secondary">
+            <Disc3 className="size-12 animate-[spin_8s_linear_infinite] motion-reduce:animate-none" />
+          </div>
+          <div className="grid gap-1">
+            <span className="text-brand text-3xl font-black tracking-tight">Replayd</span>
+            <span className="text-sm text-muted-foreground">Rate, review and share the music you love.</span>
           </div>
         </div>
 

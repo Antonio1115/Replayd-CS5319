@@ -37,6 +37,7 @@ export default function App() {
             : `mx-auto w-full max-w-6xl flex-1 px-4 pt-4 sm:px-6 md:pt-6 ${current ? "pb-44 md:pb-28" : "pb-24 md:pb-12"}`
         }
       >
+        <div key={pathname} className="page-in">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
@@ -80,6 +81,7 @@ export default function App() {
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </div>
       </main>
       {!bare && <PlayerBar />}
       {!bare && <BottomNav />}

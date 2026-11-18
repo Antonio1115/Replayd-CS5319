@@ -160,7 +160,7 @@ export default function ModerationPage() {
   return (
     <div className="grid gap-4">
       <header className="grid gap-1">
-        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+        <h1 className="flex items-center gap-2 text-2xl font-extrabold tracking-tight">
           <ShieldCheck className="size-6 text-primary" /> Moderation
         </h1>
         <p className="text-sm text-muted-foreground">

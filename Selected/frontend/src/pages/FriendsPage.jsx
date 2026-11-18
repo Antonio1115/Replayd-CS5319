@@ -179,7 +179,7 @@ export default function FriendsPage() {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-4">
       <div className="grid gap-1">
-        <h1 className="text-2xl font-bold tracking-tight">Friends</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight">Friends</h1>
         <p className="text-sm text-muted-foreground">
           See what your friends are rating, adding to their Top 4, and listening to, here and on Last.fm.
         </p>

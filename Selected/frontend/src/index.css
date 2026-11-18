@@ -40,6 +40,8 @@
     --color-foreground: var(--foreground);
     --color-background: var(--background);
     --color-star: var(--star);
+    --color-brand-2: var(--brand-2);
+    --shadow-card: var(--card-shadow);
     --color-warning: var(--warning);
     --color-warning-foreground: var(--warning-foreground);
     --radius-sm: calc(var(--radius) * 0.6);
@@ -51,29 +53,35 @@
     --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* Replayd purple palette on top of shadcn's neutral base. */
 :root {
-    --background: oklch(0.978 0.006 300);
-    --foreground: oklch(0.22 0.04 295);
+    /* Replayd light: white cards on a soft lavender-gray page, a saturated violet with a magenta partner
+       for gradients. */
+    --background: oklch(0.968 0.011 295);
+    --foreground: oklch(0.19 0.03 295);
     --card: oklch(1 0 0);
-    --card-foreground: oklch(0.22 0.04 295);
+    --card-foreground: oklch(0.2 0.03 295);
     --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.22 0.04 295);
-    --primary: oklch(0.5 0.2 295);
+    --popover-foreground: oklch(0.2 0.03 295);
+    --primary: oklch(0.52 0.24 293);
     --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.94 0.035 300);
-    --secondary-foreground: oklch(0.38 0.15 295);
-    --muted: oklch(0.955 0.01 300);
-    --muted-foreground: oklch(0.5 0.03 295);
-    --accent: oklch(0.94 0.035 300);
-    --accent-foreground: oklch(0.38 0.15 295);
+    --brand-2: oklch(0.6 0.25 340);
+    --secondary: oklch(0.935 0.038 298);
+    --secondary-foreground: oklch(0.4 0.18 295);
+    --muted: oklch(0.955 0.012 298);
+    --muted-foreground: oklch(0.47 0.03 295);
+    --accent: oklch(0.935 0.038 298);
+    --accent-foreground: oklch(0.4 0.18 295);
     --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.9 0.018 300);
-    --input: oklch(0.9 0.018 300);
-    --ring: oklch(0.65 0.17 295);
-    --star: oklch(0.55 0.21 300);
+    --border: oklch(0.9 0.016 298);
+    --input: oklch(0.88 0.02 298);
+    --ring: oklch(0.6 0.2 295);
+    --star: oklch(0.56 0.25 315);
     --warning: oklch(0.96 0.05 90);
     --warning-foreground: oklch(0.45 0.09 75);
+    --card-shadow: 0 1px 2px oklch(0.3 0.06 295 / 0.06), 0 2px 4px -1px oklch(0.3 0.06 295 / 0.04), 0 12px 28px -14px oklch(0.35 0.12 295 / 0.18);
+    /* Violet top-left, magenta top-right: the glow behind every page. */
+    --page-glow: radial-gradient(ellipse 60% 32rem at 15% -8rem, oklch(from var(--primary) l c h / 0.13), transparent),
+        radial-gradient(ellipse 50% 28rem at 90% -10rem, oklch(from var(--brand-2) l c h / 0.10), transparent);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -91,27 +99,31 @@
 }
 
 .dark {
-    --background: oklch(0.17 0.015 295);
+    /* Deep plum-black, with the violet and magenta lifted so they glow. */
+    --background: oklch(0.15 0.02 300);
     --foreground: oklch(0.97 0.006 300);
-    --card: oklch(0.22 0.02 295);
+    --card: oklch(0.195 0.025 300);
     --card-foreground: oklch(0.97 0.006 300);
-    --popover: oklch(0.22 0.02 295);
+    --popover: oklch(0.21 0.028 300);
     --popover-foreground: oklch(0.97 0.006 300);
-    --primary: oklch(0.72 0.16 295);
-    --primary-foreground: oklch(0.17 0.03 295);
-    --secondary: oklch(0.3 0.05 295);
-    --secondary-foreground: oklch(0.95 0.02 300);
-    --muted: oklch(0.27 0.02 295);
-    --muted-foreground: oklch(0.72 0.03 295);
-    --accent: oklch(0.3 0.05 295);
-    --accent-foreground: oklch(0.95 0.02 300);
+    --primary: oklch(0.72 0.19 300);
+    --primary-foreground: oklch(0.15 0.03 300);
+    --brand-2: oklch(0.72 0.2 345);
+    --secondary: oklch(0.27 0.05 300);
+    --secondary-foreground: oklch(0.94 0.03 300);
+    --muted: oklch(0.24 0.025 300);
+    --muted-foreground: oklch(0.72 0.03 300);
+    --accent: oklch(0.27 0.05 300);
+    --accent-foreground: oklch(0.94 0.03 300);
     --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.62 0.15 295);
-    --star: oklch(0.74 0.17 300);
+    --border: oklch(1 0 0 / 9%);
+    --input: oklch(1 0 0 / 14%);
+    --ring: oklch(0.65 0.17 300);
+    --star: oklch(0.76 0.18 320);
     --warning: oklch(0.32 0.05 85);
     --warning-foreground: oklch(0.9 0.08 90);
+    --card-shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px -12px oklch(0 0 0 / 0.5);
+    --page-glow: radial-gradient(ellipse 80% 40rem at 50% -10rem, oklch(from var(--primary) l c h / 0.08), transparent);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -132,7 +144,13 @@
     @apply border-border outline-ring/50;
     }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+    /* A faint violet glow at the top of every page. */
+    background-image: var(--page-glow);
+    background-attachment: fixed;
+    }
+  h1, h2, h3 {
+    text-wrap: balance;
     }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
@@ -140,4 +158,27 @@
   html {
     @apply font-sans;
     }
+}
+
+/* Each page fades in on navigation. Opacity only: a transform here would make it the containing block
+   for fixed and sticky elements while it runs. */
+/* The brand gradient: violet into magenta. */
+@utility bg-brand {
+  background-image: linear-gradient(135deg, var(--primary), var(--brand-2));
+}
+@utility text-brand {
+  background-image: linear-gradient(135deg, var(--primary), var(--brand-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes page-in {
+  from { opacity: 0; }
+}
+.page-in {
+  animation: page-in 0.25s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-in { animation: none; }
 }
